@@ -27,7 +27,7 @@ enabled = true
 # Local dev reads .env / .dev.vars automatically.
 
 [vars]
-GHOST_URL = "http://localhost:2368"
+GHOST_URL = "https://ghost-labeler.mymagic.page/"
 
 [[rules]]
 type = "Text"
