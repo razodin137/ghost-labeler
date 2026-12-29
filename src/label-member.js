@@ -3,6 +3,9 @@ import { GhostError } from "./ghost.js"
 const MAX_LABEL_LENGTH = 191
 const MAX_LABELS_PER_REQUEST = 10
 const MAX_EMAIL_LENGTH = 254
+const CONFIRM_SUFFIX = "-rsvp-confirmed"
+const LINK_SPACES = / /g
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 // Same shape the theme uses, tightened to characters Ghost accepts without quoting.
 const EMAIL_PATTERN =
   /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/
@@ -142,6 +145,104 @@ async function labelExistingMember(ghost, member, labels) {
     ok: true,
     status: "labeled",
     member: memberSummary(updated)
+  }
+}
+
+function normalizeUuid(rawUuid) {
+  if (typeof rawUuid !== "string" || !UUID_PATTERN.test(rawUuid.trim())) {
+    throw new InputError("This RSVP confirmation link is invalid.")
+  }
+
+  return rawUuid.trim().toLowerCase()
+}
+
+function normalizeEventLabel(rawEvent, allowedLabels) {
+  if (typeof rawEvent !== "string" || !rawEvent.trim()) {
+    throw new InputError("An event label is required.")
+  }
+
+  const eventLabel = rawEvent.trim()
+
+  if (eventLabel.length > MAX_LABEL_LENGTH) {
+    throw new InputError(`Each label must be ${MAX_LABEL_LENGTH} characters or fewer.`)
+  }
+
+  const confirmLabel = `${eventLabel}${CONFIRM_SUFFIX}`
+
+  if (confirmLabel.length > MAX_LABEL_LENGTH) {
+    throw new InputError(`Each label must be ${MAX_LABEL_LENGTH} characters or fewer.`)
+  }
+
+  const allowed = new Set(
+    (Array.isArray(allowedLabels) ? allowedLabels : [])
+      .filter((label) => typeof label === "string")
+      .map((label) => label.trim().toLowerCase())
+      .filter(Boolean)
+  )
+
+  if (
+    allowed.size > 0 &&
+    !allowed.has(eventLabel.toLowerCase()) &&
+    !allowed.has(confirmLabel.toLowerCase())
+  ) {
+    throw new InputError(`Label "${eventLabel}" is not allowed.`)
+  }
+
+  return { eventLabel, confirmLabel }
+}
+
+function normalizeLinkEmail(rawEmail) {
+  if (rawEmail === undefined || rawEmail === null) {
+    return null
+  }
+
+  if (typeof rawEmail !== "string") {
+    throw new InputError("An email address is required.")
+  }
+
+  const value = rawEmail.trim()
+
+  if (!value) {
+    return null
+  }
+
+  return normalizeEmail(value.replace(LINK_SPACES, "+"))
+}
+
+export async function confirmRsvp(ghost, payload, { allowedLabels = [] } = {}) {
+  const uuid = normalizeUuid(payload ? payload.uuid : undefined)
+  const { eventLabel, confirmLabel } = normalizeEventLabel(
+    payload ? payload.event : undefined,
+    allowedLabels
+  )
+  const email = normalizeLinkEmail(payload ? payload.email : undefined)
+  const member = await ghost.findMemberByUuid(uuid)
+
+  if (!member) {
+    throw new InputError("This RSVP confirmation link is invalid.")
+  }
+
+  if (email && String(member.email || "").toLowerCase() !== email.toLowerCase()) {
+    throw new InputError("This RSVP confirmation link is invalid.")
+  }
+
+  const existingLabels = Array.isArray(member.labels) ? member.labels : []
+  const existingNames = new Set(
+    existingLabels.map((label) => String(label.name || "").trim().toLowerCase())
+  )
+
+  if (!existingNames.has(eventLabel.toLowerCase())) {
+    throw new InputError(`No RSVP was found for ${eventLabel}.`)
+  }
+
+  const result = await labelExistingMember(ghost, member, [ confirmLabel ])
+
+  return {
+    ok: true,
+    status: result.status === "labeled" ? "confirmed" : "already-confirmed",
+    event: eventLabel,
+    label: confirmLabel,
+    member: result.member
   }
 }
 

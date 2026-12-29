@@ -63,10 +63,10 @@ Set `GHOST_URL` in `wrangler.toml` `[vars]` (defaults to
 along with optional `CORS_ORIGIN` and `ALLOWED_LABELS`. `PORT` and `HOST` are
 Node-only and ignored on Workers.
 
-The Worker exposes the same routes (`/api/label`, `/health`, `/card.js`,
-`/embed/preview`, `/embed-preview.css`) and static assets, bundled from
-`public/` at build time. Point the theme or card `data-endpoint` at the Worker
-URL or a custom domain.
+The Worker exposes the same routes (`/api/label`, `/rsvp/confirm`, `/health`,
+`/card.js`, `/embed/preview`, `/embed-preview.css`) and static assets, bundled
+from `public/` at build time. Point the theme or card `data-endpoint` at the
+Worker URL or a custom domain.
 
 ## API
 
@@ -104,6 +104,23 @@ and falls back to Ghost's case-insensitive `search`, keeping only an exact
 ascii-case-insensitive email match, so a member stored as `Reader@Example.com`
 is still found when the form submits `reader@example.com`.
 
+### Confirming RSVP
+
+`GET /rsvp/confirm?email=<email>&uuid=<member uuid>&event=<event label>`
+confirms an RSVP. The member must exist, the `uuid` must match, and the member
+must already have the event label; the service then adds
+`<event label>-rsvp-confirmed` using the same member label update plumbing.
+
+With `Accept: application/json`:
+
+- `200` `{ "ok": true, "status": "confirmed" | "already-confirmed", "event", "label", "member": { "id", "email", "labels" } }`
+- `400` invalid link, missing member or event label, or a label not in
+  `ALLOWED_LABELS` (the allowlist accepts either the event label or its
+  `-rsvp-confirmed` form).
+
+Without JSON `Accept` it returns a small HTML confirmation page for the email
+link.
+
 ## Theme card
 
 The Ghost Events theme's event signup card posts
@@ -136,6 +153,30 @@ Authorization: Ghost <admin token>
 
 Without `?source=html`, Ghost ignores the `html` field and stores a blank
 lexical document, so the rendered post body is empty.
+
+### Confirming RSVP by email
+
+Event labels mean "on the RSVP list". To send event email, create a Ghost
+**Label added** automation per event label that sends a confirmation link.
+Clicking the link adds `<event label>-rsvp-confirmed`, so event mail can target
+only confirmed members.
+
+Example in **Ghost Admin → Automations**:
+
+- **Trigger:** Label added → `Spring Lightning Talks`
+- **Action:** Send email
+- **Subject:** `Confirm your RSVP for Spring Lightning Talks`
+- **Email body:** a link to
+
+```
+https://labels.example.com/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=Spring%20Lightning%20Talks
+```
+
+Ghost replaces `%%{email}%%` and `%%{uuid}%%` for each member. One automation
+per event label is needed because the label trigger targets one label. The
+service verifies the member `uuid` and that the member already has the event
+label before adding `Spring Lightning Talks-rsvp-confirmed`. Without a
+confirmation automation, event labels can still be used as a plain RSVP list.
 
 ## Embeddable card (any Ghost theme)
 

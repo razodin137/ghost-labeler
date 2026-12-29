@@ -159,6 +159,18 @@ export function createGhostClient({ url, keyId, secret, fetchImpl = fetch }) {
     )
   }
 
+  async function findMemberByUuid(uuid) {
+    return readMember(
+      await request("/members/", {
+        query: {
+          filter: `uuid:'${escapeFilterValue(uuid)}'`,
+          include: "labels",
+          limit: "1"
+        }
+      })
+    )
+  }
+
   async function createMember(email, labels) {
     const payload = await request("/members/", {
       method: "POST",
@@ -190,6 +202,7 @@ export function createGhostClient({ url, keyId, secret, fetchImpl = fetch }) {
 
   return {
     findMemberByEmail,
+    findMemberByUuid,
     createMember,
     updateMemberLabels
   }
