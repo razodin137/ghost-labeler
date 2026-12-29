@@ -1,6 +1,7 @@
 import { createApp } from "../src/app.js"
-import { loadConfig } from "../src/config.js"
+import { loadConfig, loadTenantConfig } from "../src/config.js"
 import { GhostError, createGhostClient } from "../src/ghost.js"
+import { createTenantRouter } from "../src/tenants.js"
 import cardScript from "../public/card.js?raw"
 import previewPage from "../public/embed-preview.html"
 import previewCss from "../public/embed-preview.css?raw"
@@ -28,10 +29,33 @@ function appFor(env) {
     return cachedApp
   }
 
-  let config
-
   try {
-    config = loadConfig(env)
+    const tenants = loadTenantConfig(env)
+
+    if (tenants) {
+      const router = createTenantRouter({ tenants, assets, createGhostClient })
+
+      cachedEnv = env
+      cachedApp = router
+      return router
+    }
+
+    const config = loadConfig(env)
+    const ghost = createGhostClient({
+      url: config.ghostUrl,
+      keyId: config.keyId,
+      secret: config.secret
+    })
+
+    cachedEnv = env
+    cachedApp = createApp({
+      ghost,
+      corsOrigins: config.corsOrigins,
+      allowedLabels: config.allowedLabels,
+      assets
+    })
+
+    return cachedApp
   } catch (err) {
     console.error("[label-service] worker is not configured", err)
 
@@ -42,22 +66,6 @@ function appFor(env) {
       assets
     })
   }
-
-  const ghost = createGhostClient({
-    url: config.ghostUrl,
-    keyId: config.keyId,
-    secret: config.secret
-  })
-
-  cachedEnv = env
-  cachedApp = createApp({
-    ghost,
-    corsOrigins: config.corsOrigins,
-    allowedLabels: config.allowedLabels,
-    assets
-  })
-
-  return cachedApp
 }
 
 export default {

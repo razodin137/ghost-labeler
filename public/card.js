@@ -140,7 +140,7 @@
   const scriptSource = scriptElement ? scriptElement.src : ""
   const scriptEndpoint =
     scriptElement && scriptElement.dataset.endpoint ? scriptElement.dataset.endpoint.trim() : ""
-  const defaultEndpoint = scriptSource ? new URL("/api/label", scriptSource).href : "/api/label"
+  const defaultEndpoint = scriptSource ? new URL("api/label", scriptSource).href : "/api/label"
   let nextEmailId = 1
 
   function injectStyles() {

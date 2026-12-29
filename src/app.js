@@ -15,6 +15,7 @@ const HTML_ESCAPES = {
   "'": "&#39;"
 }
 const HTML_UNSAFE = /[&<>"']/g
+const TRAILING_SLASHES = /\/+$/
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
@@ -189,18 +190,53 @@ function messageForError(err) {
   return "Could not label this member. Please try again."
 }
 
-export function createApp({ ghost, corsOrigins, allowedLabels, assets }) {
+function normalizeBasePath(basePath) {
+  const value = String(basePath || "").trim()
+
+  if (!value || value === "/") {
+    return ""
+  }
+
+  const withLeading = value.startsWith("/") ? value : `/${value}`
+  const withoutTrailing = withLeading.replace(TRAILING_SLASHES, "")
+
+  return withoutTrailing === "" ? "" : withoutTrailing
+}
+
+function stripBasePath(pathname, basePath) {
+  if (!basePath) {
+    return pathname
+  }
+
+  if (pathname === basePath) {
+    return "/"
+  }
+
+  if (pathname.startsWith(`${basePath}/`)) {
+    return pathname.slice(basePath.length)
+  }
+
+  return null
+}
+
+export function createApp({ ghost, corsOrigins, allowedLabels, assets, basePath = "" }) {
   const allowedOrigins = corsOrigins || []
+  const prefix = normalizeBasePath(basePath)
 
   return async function handleRequest(request) {
     const origin = request.headers.get("origin") || ""
     const host = request.headers.get("host") || ""
     const originAllowed = !origin || isOriginAllowed(origin, host, allowedOrigins)
     const headers = origin && originAllowed ? corsHeaders(origin) : {}
-    const { pathname } = new URL(request.url)
+    const url = new URL(request.url)
+    const pathname = stripBasePath(url.pathname, prefix)
 
     if (!originAllowed) {
       return errorResponse(403, "Origin is not allowed.")
+    }
+
+    if (pathname === null) {
+      return errorResponse(404, "Not found.")
     }
 
     if (request.method === "OPTIONS") {
@@ -224,7 +260,7 @@ export function createApp({ ghost, corsOrigins, allowedLabels, assets }) {
     }
 
     if (pathname === "/rsvp/confirm" && request.method === "GET") {
-      const params = new URL(request.url).searchParams
+      const params = url.searchParams
       const wantsJson = (request.headers.get("accept") || "").includes("application/json")
 
       try {

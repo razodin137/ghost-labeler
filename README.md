@@ -70,30 +70,66 @@ Worker URL or a custom domain.
 
 ## Multiple Ghost Sites / Clients
 
-The service is designed as **one Worker deployment per Ghost site**. Each
-deployment has its own `GHOST_URL`, `GHOST_ADMIN_API_KEY` secret, and optional
-`CORS_ORIGIN` and `ALLOWED_LABELS`. To serve another client, deploy the same
-repo with a different Worker name and their Ghost credentials. This keeps
-credentials, CORS, and event labels isolated per client; one client's key
-cannot touch another's Ghost site.
+A single Worker can serve multiple Ghost sites. Configure tenants with:
 
-A single multi-tenant Worker is not built in. Supporting one would require:
+- `TENANTS` (**Variable**, JSON object keyed by tenant id): each entry has
+  `ghostUrl`, optional `corsOrigins` (defaults to the `ghostUrl` origin),
+  optional `allowedLabels` (per-tenant label allowlist), optional `hosts`
+  (custom hostnames mapped to the Worker), and optional `path` (defaults to the
+  tenant id).
+- `TENANT_ADMIN_KEYS` (**Secret**, JSON object keyed by tenant id): maps each
+  tenant id to that client's Ghost Admin API key (`<key id>:<secret>`). For
+  local development the key may instead be an `adminKey` field inside the
+  matching `TENANTS` entry.
 
-- Routing requests to a tenant by hostname (`labels.acme.com`) or path prefix
-  (`/t/acme/api/label`, `/t/acme/rsvp/confirm`).
-- Storing per-client credentials (Worker Secrets Store, KV/D1, or a tenant map
-  in a secret) and creating/caching a Ghost client per tenant.
-- Tenant-aware CORS, plus tenant-specific URLs in each client's theme setting
-  and confirmation automation links.
-- Accepting the tradeoff: one deployment to manage, but a larger blast radius
-  and all-tenant secret rotation.
+Example `TENANTS` variable:
 
-For a handful of clients, one Worker per client is simpler and safer; a shared
-multi-tenant Worker makes sense at larger scale.
+```json
+{
+  "acme": {
+    "ghostUrl": "https://acme.ghost.io",
+    "corsOrigins": ["https://acme.ghost.io", "https://acme.com"],
+    "allowedLabels": ["Spring Lightning Talks", "Autumn Community Meetup"],
+    "hosts": ["labels.acme.com"],
+    "path": "acme"
+  },
+  "beta": {
+    "ghostUrl": "https://beta.ghost.io",
+    "corsOrigins": ["https://beta.ghost.io"],
+    "allowedLabels": ["Summer Lightning Talks"],
+    "path": "beta"
+  }
+}
+```
+
+Routing is per request:
+
+- Path routing: `/t/<path>/...` (for example
+  `https://<worker>/t/acme/api/label`, `https://<worker>/t/acme/rsvp/confirm`,
+  `https://<worker>/t/acme/card.js`). `card.js` defaults to a relative
+  `api/label` URL, so a card loaded from `/t/acme/card.js` posts to
+  `/t/acme/api/label` automatically.
+- Host routing: add `hosts` and map those custom hostnames/domains to the same
+  Worker via Cloudflare routes/domains; requests use `/api/label`, `/card.js`,
+  and `/rsvp/confirm` directly on that host.
+- Unknown tenant paths and unmatched hosts return `404`. Each tenant has its own
+  Ghost client cache, `corsOrigins`, and `allowedLabels`.
+
+`allowedLabels`/`corsOrigins` restrict what a tenant's URL can do and reject
+browser calls from other origins, but CORS is not authentication: server-side
+callers can omit `Origin`. The Admin API keys stay server-side, and RSVP
+confirmation still requires the member's real `uuid` (double opt-in), so only
+confirmed members get event email. Add per-tenant rate limiting or Turnstile if
+public abuse becomes a concern. One push and one `wrangler deploy` updates every
+tenant. For isolation instead, one Worker per client remains supported via
+Wrangler environments (see **Onboarding a New Client / Ghost Site Checklist**).
 
 ## Onboarding a New Client / Ghost Site Checklist
 
-Use one Worker deployment per client (see **Multiple Ghost Sites / Clients**).
+For multiple clients on one Worker, add a tenant entry to `TENANTS` /
+`TENANT_ADMIN_KEYS` and route it at `/t/<path>/...` or a custom host (see
+**Multiple Ghost Sites / Clients**). The steps below describe a dedicated Worker
+per client; the client intake and Ghost-side steps are the same either way.
 
 ### Ask the client for
 
