@@ -290,7 +290,7 @@
           const fallback = `You're already on the list for ${label}.`
           setStatus(status, alreadyTemplate ? replaceLabel(alreadyTemplate, label) : fallback, false)
         } else {
-          const fallback = `You're on the list for ${label}.`
+          const fallback = "Check your email for a link to confirm your signup!"
           setStatus(status, successTemplate ? replaceLabel(successTemplate, label) : fallback, false)
         }
       } catch (err) {

@@ -619,7 +619,9 @@ Without those attributes, it shows inline status text as before.
 - `data-title`, `data-text`, `data-button`, and `data-eyebrow` are optional.
 - `data-success` and `data-already` are optional status templates; `{label}` is
   replaced with the card's label. They are ignored when `data-success-url` is
-  set.
+  set. Without `data-success`, a new signup shows
+  `Check your email for a link to confirm your signup!`; without `data-already`,
+  an existing label shows `You're already on the list for {label}.`.
 - `data-success-url` is optional; after a successful submission (including
   `already-labeled`) the card navigates to this URL instead of showing an
   inline success message.
