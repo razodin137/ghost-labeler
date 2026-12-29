@@ -23,11 +23,12 @@ enabled = true
 
 # Set production secrets with:
 #   npx wrangler secret put GHOST_ADMIN_API_KEY
-# Optional vars: CORS_ORIGIN, ALLOWED_LABELS.
+# Optional vars: CORS_ORIGIN, ALLOWED_LABELS, SITE_OWNER_EMAIL.
 # Local dev reads .env / .dev.vars automatically.
 
 [vars]
 GHOST_URL = "https://ghost-labeler.mymagic.page/"
+SITE_OWNER_EMAIL = "email@example.com"
 
 [[rules]]
 type = "Text"

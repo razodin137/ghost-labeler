@@ -177,6 +177,8 @@
     const buttonText = readText(root, "button", DEFAULT_BUTTON)
     const successTemplate = readText(root, "success", "")
     const alreadyTemplate = readText(root, "already", "")
+    const successUrl = readText(root, "successUrl", "")
+    const errorUrl = readText(root, "errorUrl", "")
     const emailId = `glc-email-${nextEmailId}`
     nextEmailId += 1
 
@@ -279,6 +281,11 @@
 
         form.reset()
 
+        if (successUrl) {
+          window.location.assign(successUrl)
+          return
+        }
+
         if (body && body.status === "already-labeled") {
           const fallback = `You're already on the list for ${label}.`
           setStatus(status, alreadyTemplate ? replaceLabel(alreadyTemplate, label) : fallback, false)
@@ -287,6 +294,11 @@
           setStatus(status, successTemplate ? replaceLabel(successTemplate, label) : fallback, false)
         }
       } catch (err) {
+        if (errorUrl) {
+          window.location.assign(errorUrl)
+          return
+        }
+
         let message = "Something went wrong. Please try again."
 
         if (err instanceof TypeError) {

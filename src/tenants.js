@@ -35,7 +35,8 @@ export function createTenantRouter({ tenants, assets, createGhostClient }) {
       ghost,
       corsOrigins: tenant.corsOrigins,
       allowedLabels: tenant.allowedLabels,
-      assets
+      assets,
+      siteOwnerEmail: tenant.siteOwnerEmail
     }
 
     hostApps.set(tenant.id, createApp(options))

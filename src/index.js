@@ -11,7 +11,8 @@ const ghost = createGhostClient({
 const server = createServer({
   ghost,
   corsOrigins: config.corsOrigins,
-  allowedLabels: config.allowedLabels
+  allowedLabels: config.allowedLabels,
+  siteOwnerEmail: config.siteOwnerEmail
 })
 
 server.listen(config.port, config.host, () => {

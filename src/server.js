@@ -41,8 +41,8 @@ function toRequest(req) {
   return new Request(new URL(req.url || "/", `http://${host}`), init)
 }
 
-export function createServer({ ghost, corsOrigins, allowedLabels }) {
-  const handleRequest = createApp({ ghost, corsOrigins, allowedLabels, assets })
+export function createServer({ ghost, corsOrigins, allowedLabels, siteOwnerEmail }) {
+  const handleRequest = createApp({ ghost, corsOrigins, allowedLabels, assets, siteOwnerEmail })
 
   return http.createServer(async (req, res) => {
     try {

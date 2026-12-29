@@ -52,7 +52,8 @@ function appFor(env) {
       ghost,
       corsOrigins: config.corsOrigins,
       allowedLabels: config.allowedLabels,
-      assets
+      assets,
+      siteOwnerEmail: config.siteOwnerEmail
     })
 
     return cachedApp

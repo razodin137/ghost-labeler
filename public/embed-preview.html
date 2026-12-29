@@ -26,7 +26,21 @@
     data-button="Save my spot"
   ></div>
 
-  <p class="preview-note">Submitting here creates or labels a member in the configured Ghost site under the card's label.</p>
+  <h2>RSVP confirmation card</h2>
+  <p class="preview-intro">Create Ghost pages at <code>/rsvp-confirmed/</code> and <code>/rsvp-error/</code>, then point the confirmation card at them with <code>data-success-url</code> and <code>data-error-url</code>.</p>
+
+  <div
+    data-ghost-label-card
+    data-label="rsvp-confirmed-spring-lightning-talks"
+    data-eyebrow="RSVP"
+    data-title="Confirm your RSVP"
+    data-text="Enter the email you signed up with to confirm your spot."
+    data-button="Confirm RSVP"
+    data-success-url="/rsvp-confirmed/"
+    data-error-url="/rsvp-error/"
+  ></div>
+
+  <p class="preview-note">Submitting here creates or labels a member in the configured Ghost site under the card's label. Cards with <code>data-success-url</code> and <code>data-error-url</code> redirect to those Ghost pages after a successful or failed request.</p>
   <script src="../card.js" defer></script>
 </body>
 </html>

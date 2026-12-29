@@ -26,6 +26,12 @@ Cloudflare, it's up to you. See **Cloudflare Workers** below.
    `data-label-endpoint` attribute first, then falls back to
    `http://localhost:3000/api/label`. The `dope` theme exposes this as the
    custom theme setting `event_signup_endpoint`.
+5. Create two Ghost pages (or posts) for RSVP confirmation redirects: slug
+   `rsvp-confirmed` (title `RSVP confirmed!`) and slug `rsvp-error` with the
+   message `Error, please contact the site owner at email@example.com.`
+   Confirmation cards use `data-success-url="/rsvp-confirmed/"` and
+   `data-error-url="/rsvp-error/"`; also set `SITE_OWNER_EMAIL` for
+   Worker-rendered `/rsvp/confirm` error pages.
 
 Environment variables:
 
@@ -37,6 +43,7 @@ Environment variables:
 | `HOST`                | `127.0.0.1`             | Listen host; use `0.0.0.0` in a container                     |
 | `CORS_ORIGIN`         | Ghost URL origin        | Comma-separated browser origins allowed to call the API       |
 | `ALLOWED_LABELS`      | unset (any label)       | Optional comma-separated list or JSON array of allowed labels |
+| `SITE_OWNER_EMAIL`    | `email@example.com`     | Contact email on `/rsvp/confirm` HTML error pages              |
 
 ## Cloudflare Workers
 
@@ -60,8 +67,8 @@ npx wrangler deploy
 
 Set `GHOST_URL` in `wrangler.toml` `[vars]` (defaults to
 `http://localhost:2368` for local dev; use the public Ghost URL in production)
-along with optional `CORS_ORIGIN` and `ALLOWED_LABELS`. `PORT` and `HOST` are
-Node-only and ignored on Workers.
+along with optional `CORS_ORIGIN`, `ALLOWED_LABELS`, and `SITE_OWNER_EMAIL`.
+`PORT` and `HOST` are Node-only and ignored on Workers.
 
 The Worker exposes the same routes (`/api/label`, `/rsvp/confirm`, `/health`,
 `/card.js`, `/embed/preview`, `/embed-preview.css`) and static assets, bundled
@@ -74,7 +81,8 @@ Worker URL or a custom domain.
 - Configure `TENANTS` (**Variable**, JSON object) and `TENANT_ADMIN_KEYS`
   (**Secret**, JSON object mapping tenant id → `<key id>:<secret>`).
 - Each tenant has its own `ghostUrl`, `corsOrigins`, `allowedLabels`, optional
-  `hosts`, and optional `path` (defaults to tenant id).
+  `siteOwnerEmail`, optional `hosts`, and optional `path` (defaults to tenant
+  id).
 - Routing:
   - Path: `/t/<path>/...` — e.g. `/t/acme/api/label`,
     `/t/acme/rsvp/confirm`, `/t/acme/card.js`
@@ -102,6 +110,7 @@ Settings → Runtime variables and secrets**:
     "ghostUrl": "https://acme.ghost.io",
     "corsOrigins": ["https://acme.ghost.io", "https://acme.com"],
     "allowedLabels": ["Spring Lightning Talks", "Autumn Community Meetup"],
+    "siteOwnerEmail": "owner@example.com",
     "hosts": ["labels.acme.com"],
     "path": "acme"
   },
@@ -127,10 +136,14 @@ Notes:
 - `TENANTS` and `TENANT_ADMIN_KEYS` are **runtime** variables/secrets, not
   **Builds → Variables and secrets**.
 - `TENANTS` can also live in `wrangler.toml` under `[vars]` as a JSON string
-  for deploy sync; `TENANT_ADMIN_KEYS` should stay a secret, not in
-  `wrangler.toml` or git.
+   for deploy sync; `TENANT_ADMIN_KEYS` should stay a secret, not in
+   `wrangler.toml` or git.
+- `siteOwnerEmail` is optional per tenant; it falls back to `SITE_OWNER_EMAIL`
+   (default `email@example.com`) and is shown on `/rsvp/confirm` HTML error
+   pages. Each tenant's Ghost site still needs its own `/rsvp-confirmed/` and
+   `/rsvp-error/` pages for card redirects.
 - `allowedLabels`/`corsOrigins` restrict what a tenant's URL can do and reject
-  browser calls from other origins, but CORS is not authentication: server-side
+   browser calls from other origins, but CORS is not authentication: server-side
   callers can omit `Origin`. The Admin API keys stay server-side, and RSVP
   confirmation still requires the member's real `uuid` (double opt-in), so only
   confirmed members get event email. Add per-tenant rate limiting or Turnstile
@@ -170,6 +183,7 @@ plus a secret):
      "ghostUrl": "https://acme.ghost.io",
      "corsOrigins": ["https://acme.ghost.io", "https://acme.com"],
      "allowedLabels": ["Spring Lightning Talks", "Autumn Community Meetup"],
+     "siteOwnerEmail": "owner@example.com",
      "hosts": ["labels.acme.com"],
      "path": "acme"
    }
@@ -178,7 +192,9 @@ plus a secret):
    `path` defaults to the tenant id and controls `/t/<path>/...` routing.
    `hosts` is optional and maps custom hostnames/domains to the same Worker.
    `corsOrigins` must include every browser origin the client's site uses;
-   `allowedLabels` is that tenant's allowed event-label list.
+   `allowedLabels` is that tenant's allowed event-label list; optional
+   `siteOwnerEmail` sets the contact address for `/rsvp/confirm` error pages
+   (falling back to `SITE_OWNER_EMAIL`, default `email@example.com`).
 
 2. Add the client's Admin API key to the `TENANT_ADMIN_KEYS` **Secret**
    (JSON object), keyed by the same tenant id:
@@ -215,15 +231,23 @@ Use the tenant base URL — `https://<worker>/t/<path>` for path routing or
    HTML card per event with `data-ghost-label-card` and
    `data-label="Event Name"`. The script posts to `api/label` relative to its
    script URL, so path-tenant cards post to `/t/<path>/api/label`.
-3. **Confirmation automations:** in Ghost Admin → Automations, create one
+3. **Create the RSVP result pages.** In Ghost Admin, create a page (or post)
+   at `/rsvp-confirmed/` (slug `rsvp-confirmed`, title `RSVP confirmed!`) and
+   another at `/rsvp-error/` (slug `rsvp-error`) with the message
+   `Error, please contact the site owner at email@example.com.` Confirmation
+   cards use `data-success-url="/rsvp-confirmed/"` and
+   `data-error-url="/rsvp-error/"`; also set `siteOwnerEmail` (or
+   `SITE_OWNER_EMAIL`) to the site owner's address for `/rsvp/confirm` HTML
+   error pages.
+4. **Confirmation automations:** in Ghost Admin → Automations, create one
    **Label added** automation per event label. The email link uses
    `https://<tenant-base>/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=<encoded event%20name>`.
    Ghost Pro includes Mailgun for these emails; self-hosted Ghost needs
    outbound email configured.
-4. If the tenant has `allowedLabels` (or a dedicated Worker has
+5. If the tenant has `allowedLabels` (or a dedicated Worker has
    `ALLOWED_LABELS`), include each event label; its derived
    `<event>-rsvp-confirmed` label is allowed automatically.
-5. **Test:** sign up on an event page with a real email, click the confirmation
+6. **Test:** sign up on an event page with a real email, click the confirmation
    link from the real automation email (or local helper), and verify the member
    has both the event label and `<event>-rsvp-confirmed` after refreshing Ghost
    Admin.
@@ -312,7 +336,8 @@ With `Accept: application/json`:
   `-rsvp-confirmed` form).
 
 Without JSON `Accept` it returns a small HTML confirmation page for the email
-link.
+link. HTML error pages include `SITE_OWNER_EMAIL` (or the tenant's
+`siteOwnerEmail`, defaulting to `email@example.com`) as the site owner contact.
 
 Ghost's email preview and test sends render with a synthetic member
 (`jamie@example.com`, zero `uuid`), so their links are rejected with a clear
@@ -433,7 +458,8 @@ then open `/rsvp/confirm?email=...&uuid=...&event=...` using that member's
 
 1. **Deploy the Worker once.** In `wrangler.toml` `[vars]`, set
    `GHOST_URL = "https://your-site.ghost.io"` and optionally
-   `CORS_ORIGIN = "https://your-site.ghost.io"` and `ALLOWED_LABELS = "..."`.
+   `CORS_ORIGIN = "https://your-site.ghost.io"`, `ALLOWED_LABELS = "..."`, and
+   `SITE_OWNER_EMAIL = "..."`.
    From `label-service/`, run
    `npx wrangler secret put GHOST_ADMIN_API_KEY` (use the
    `<key id>:<secret>` from a Ghost custom integration), then
@@ -443,6 +469,8 @@ then open `/rsvp/confirm?email=...&uuid=...&event=...` using that member's
    **Variables**, and `GHOST_ADMIN_API_KEY` is a **Secret**. Keep
    `wrangler.toml` in sync for future deploys. Ignore **Builds → Variables and
    secrets**; that is build-time configuration, not Worker runtime config.
+   Set `SITE_OWNER_EMAIL` to the site owner's contact address shown on RSVP
+   confirmation error pages.
 2. **Get the Worker URL.** `npx wrangler deploy` prints it, for example
    `https://ghost-member-label-service.<your-subdomain>.workers.dev`. To find
    it later: Cloudflare dashboard → **Workers & Pages** →
@@ -458,6 +486,11 @@ then open `/rsvp/confirm?email=...&uuid=...&event=...` using that member's
      HTML card per event with `data-ghost-label-card` and
      `data-label="Event Name"`. The script posts to `/api/label` on the Worker
      origin by default.
+   - **RSVP result pages:** create Ghost pages (or posts) at
+     `/rsvp-confirmed/` (title `RSVP confirmed!`) and `/rsvp-error/` with the
+     message `Error, please contact the site owner at email@example.com.`
+     Confirmation cards should set `data-success-url="/rsvp-confirmed/"` and
+     `data-error-url="/rsvp-error/"`.
 4. **Check CORS.** `CORS_ORIGIN` must include the Ghost site origin (for
    example `https://your-site.ghost.io`, plus any custom domain used by the
    site). Same-origin requests to the Worker are allowed automatically.
@@ -492,14 +525,17 @@ then open `/rsvp/confirm?email=...&uuid=...&event=...` using that member's
      `https://<worker>/rsvp/confirm?...`).
    - The tenant base URL stays the same; `Spring%20Lightning%20Talks` becomes
      the new event name.
-4. **Nothing else** — no Cloudflare deploy or URL copying per event.
+4. **Nothing else** — no Cloudflare deploy or URL copying per event. Reuse the
+   `/rsvp-confirmed/` and `/rsvp-error/` Ghost pages for confirmation cards;
+   only each card's `data-label` changes per event.
 
 So:
 
 - **Theme card / embed card**: just change `data-label` (or the post title) per
   event; the tenant endpoint is already configured.
-- **Confirmation email**: one Ghost automation per event label, but the tenant
-  base URL is constant — only the `event=` value changes.
+- **Confirmation email / card**: one Ghost automation per event label, and any
+  confirmation card only changes `data-label`; the `/rsvp-confirmed/` and
+  `/rsvp-error/` pages and the tenant base URL stay the same.
 - **Cloudflare**: deploy once; no per-event deploy or URL copying. With a
   shared Worker, update that tenant's `allowedLabels` only if you use an
   allowlist.
@@ -534,11 +570,54 @@ Then add an HTML card in any post or page:
 ></div>
 ```
 
+### RSVP confirmed and error pages
+
+For an RSVP confirmation card (for example, a card on a Ghost confirmation post
+after a **Label added** automation), create two Ghost pages (or posts) once:
+
+1. **RSVP confirmed page:** slug `rsvp-confirmed` at `/rsvp-confirmed/`, title
+   `RSVP confirmed!`, with a short confirmation message.
+2. **RSVP error page:** slug `rsvp-error` at `/rsvp-error/`, with the body
+   `Error, please contact the site owner at email@example.com.` Replace
+   `email@example.com` with the site owner's real address. Set
+   `SITE_OWNER_EMAIL` (or the tenant's `siteOwnerEmail`) to the same address so
+   the Worker's own `/rsvp/confirm` HTML error page shows it too.
+
+Use this form template for the confirmation card. `data-label` must be the
+confirmed label the card should add for that event:
+
+```html
+<div
+  data-ghost-label-card
+  data-label="rsvp-confirmed-spring-lightning-talks"
+  data-eyebrow="RSVP"
+  data-title="Confirm your RSVP"
+  data-text="Enter the email you signed up with to confirm your spot."
+  data-button="Confirm RSVP"
+  data-success-url="/rsvp-confirmed/"
+  data-error-url="/rsvp-error/"
+></div>
+```
+
+On success (including `already-labeled`), the card redirects to
+`data-success-url`; on a failed request it redirects to `data-error-url`.
+Without those attributes, it shows inline status text as before.
+
 - `data-label` is required and must match the Ghost label name (case does not
-  matter) so the right **Label added** automation fires.
+  matter) so the right **Label added** automation fires. For cards on a
+  confirmation post, use the confirmed label (for example
+  `rsvp-confirmed-spring-lightning-talks` or the
+  `<event label>-rsvp-confirmed` label produced by `/rsvp/confirm`).
 - `data-title`, `data-text`, `data-button`, and `data-eyebrow` are optional.
 - `data-success` and `data-already` are optional status templates; `{label}` is
-  replaced with the card's label.
+  replaced with the card's label. They are ignored when `data-success-url` is
+  set.
+- `data-success-url` is optional; after a successful submission (including
+  `already-labeled`) the card navigates to this URL instead of showing an
+  inline success message.
+- `data-error-url` is optional; when the request fails the card navigates to
+  this URL instead of showing an inline error message. Client-side email
+  validation still shows inline.
 - `data-endpoint` is optional; by default the card posts to `api/label` relative
   to `/card.js` (so `/t/acme/card.js` posts to `/t/acme/api/label`). Use it if
   the script is served from a CDN or another host.
@@ -548,9 +627,13 @@ Then add an HTML card in any post or page:
 - Preview the card locally at `http://localhost:3000/embed/preview`; the
   deployed Worker serves it at
   `https://ghost-member-label-service.jcamnorman.workers.dev/embed/preview`
-  (or `/t/<path>/embed/preview` for a tenant).
+  (or `/t/<path>/embed/preview` for a tenant). The preview includes both
+  signup and RSVP confirmation cards with `data-success-url` /
+  `data-error-url` examples.
 - Set `ALLOWED_LABELS` (or per-tenant `allowedLabels`) in production if only
   specific lead-magnet labels should be accepted from the public endpoint.
+- Keep `SITE_OWNER_EMAIL` (or per-tenant `siteOwnerEmail`) in sync with the
+  contact email shown on the Ghost `/rsvp-error/` page.
 
 ## Notes
 

@@ -45,7 +45,10 @@ function escapeHtml(value) {
   return String(value).replace(HTML_UNSAFE, (char) => HTML_ESCAPES[char])
 }
 
-function htmlResponse(statusCode, title, message) {
+function htmlResponse(statusCode, title, message, contactEmail = "") {
+  const contact = contactEmail
+    ? `\n    <p>Error, please contact the site owner at <a href="mailto:${escapeHtml(contactEmail)}">${escapeHtml(contactEmail)}</a>.</p>`
+    : ""
   const body = `<!doctype html>
 <html lang="en">
 <head>
@@ -62,7 +65,7 @@ function htmlResponse(statusCode, title, message) {
 <body>
   <main>
     <h1>${escapeHtml(title)}</h1>
-    <p>${escapeHtml(message)}</p>
+    <p>${escapeHtml(message)}</p>${contact}
   </main>
 </body>
 </html>
@@ -219,7 +222,14 @@ function stripBasePath(pathname, basePath) {
   return null
 }
 
-export function createApp({ ghost, corsOrigins, allowedLabels, assets, basePath = "" }) {
+export function createApp({
+  ghost,
+  corsOrigins,
+  allowedLabels,
+  assets,
+  basePath = "",
+  siteOwnerEmail = "email@example.com"
+}) {
   const allowedOrigins = corsOrigins || []
   const prefix = normalizeBasePath(basePath)
 
@@ -292,7 +302,7 @@ export function createApp({ ghost, corsOrigins, allowedLabels, assets, basePath 
           return errorResponse(statusForError(err), messageForError(err), headers)
         }
 
-        return htmlResponse(statusForError(err), "Couldn't confirm RSVP", messageForError(err))
+        return htmlResponse(statusForError(err), "Couldn't confirm RSVP", messageForError(err), siteOwnerEmail)
       }
     }
 

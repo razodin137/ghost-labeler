@@ -1,6 +1,8 @@
 const TRAILING_SLASHES = /\/+$/
 const HEX_SECRET = /^[0-9a-f]+$/i
 const TENANT_ID = /^[a-z0-9][a-z0-9_-]*$/i
+const DEFAULT_SITE_OWNER_EMAIL = "email@example.com"
+const SITE_OWNER_EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
 function parseAdminKey(adminKey, name) {
   const value = (adminKey || "").trim()
@@ -42,7 +44,8 @@ export function loadConfig(env = process.env) {
     host,
     port,
     corsOrigins: configuredOrigins.length > 0 ? configuredOrigins : defaultOrigins(ghostUrl),
-    allowedLabels: parseAllowedLabels(env.ALLOWED_LABELS)
+    allowedLabels: parseAllowedLabels(env.ALLOWED_LABELS),
+    siteOwnerEmail: parseSiteOwnerEmail(env.SITE_OWNER_EMAIL, "SITE_OWNER_EMAIL")
   }
 }
 
@@ -88,6 +91,10 @@ export function loadTenantConfig(env = process.env) {
     const allowedLabels = parseAllowedLabels(value.allowedLabels)
     const hosts = parseHosts(value.hosts, id)
     const path = String(value.path || id).trim().toLowerCase()
+    const siteOwnerEmail = parseSiteOwnerEmail(
+      value.siteOwnerEmail ?? env.SITE_OWNER_EMAIL,
+      `TENANTS entry "${id}" siteOwnerEmail`
+    )
 
     if (!TENANT_ID.test(path)) {
       throw new Error(`TENANTS entry "${id}" path must use only letters, numbers, dashes, or underscores`)
@@ -114,7 +121,8 @@ export function loadTenantConfig(env = process.env) {
       secret,
       corsOrigins,
       allowedLabels,
-      hosts
+      hosts,
+      siteOwnerEmail
     })
   }
 
@@ -236,6 +244,20 @@ function parseAllowedLabels(raw) {
   }
 
   return value.split(",").map((item) => item.trim()).filter(Boolean)
+}
+
+function parseSiteOwnerEmail(raw, name) {
+  const value = typeof raw === "string" ? raw.trim() : ""
+
+  if (!value) {
+    return DEFAULT_SITE_OWNER_EMAIL
+  }
+
+  if (!SITE_OWNER_EMAIL_PATTERN.test(value)) {
+    throw new Error(`${name} must be a valid email address`)
+  }
+
+  return value
 }
 
 function defaultOrigins(ghostUrl) {
