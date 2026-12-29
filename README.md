@@ -68,6 +68,29 @@ The Worker exposes the same routes (`/api/label`, `/rsvp/confirm`, `/health`,
 from `public/` at build time. Point the theme or card `data-endpoint` at the
 Worker URL or a custom domain.
 
+## Multiple Ghost Sites / Clients
+
+The service is designed as **one Worker deployment per Ghost site**. Each
+deployment has its own `GHOST_URL`, `GHOST_ADMIN_API_KEY` secret, and optional
+`CORS_ORIGIN` and `ALLOWED_LABELS`. To serve another client, deploy the same
+repo with a different Worker name and their Ghost credentials. This keeps
+credentials, CORS, and event labels isolated per client; one client's key
+cannot touch another's Ghost site.
+
+A single multi-tenant Worker is not built in. Supporting one would require:
+
+- Routing requests to a tenant by hostname (`labels.acme.com`) or path prefix
+  (`/t/acme/api/label`, `/t/acme/rsvp/confirm`).
+- Storing per-client credentials (Worker Secrets Store, KV/D1, or a tenant map
+  in a secret) and creating/caching a Ghost client per tenant.
+- Tenant-aware CORS, plus tenant-specific URLs in each client's theme setting
+  and confirmation automation links.
+- Accepting the tradeoff: one deployment to manage, but a larger blast radius
+  and all-tenant secret rotation.
+
+For a handful of clients, one Worker per client is simpler and safer; a shared
+multi-tenant Worker makes sense at larger scale.
+
 ## API
 
 `POST /api/label` with `application/json`:
