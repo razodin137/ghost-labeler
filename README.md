@@ -366,8 +366,12 @@ Example in **Ghost Admin → Automations**:
 - **Email body:** a link to
 
 ```
-https://labels.example.com/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=Spring%20Lightning%20Talks
+https://ghost-member-label-service.jcamnorman.workers.dev/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=Spring%20Lightning%20Talks
 ```
+
+For a tenant on the shared multi-tenant Worker, use that tenant's base URL
+(for example `https://ghost-member-label-service.jcamnorman.workers.dev/t/acme/rsvp/confirm?...`
+or `https://<tenant-host>/rsvp/confirm?...`).
 
 Ghost replaces `%%{email}%%` and `%%{uuid}%%` per member wherever they appear
 in the rendered email, including inside the link's query string. The browser
@@ -470,8 +474,13 @@ cards from plain HTML. No theme changes are needed.
 Add the script once in **Ghost Admin → Settings → Code Injection → Site Footer**:
 
 ```html
-<script src="https://labels.example.com/card.js" defer></script>
+<script src="https://ghost-member-label-service.jcamnorman.workers.dev/card.js" defer></script>
 ```
+
+If you are using the shared multi-tenant Worker with path routing, use that
+tenant's script URL instead, e.g.
+`https://ghost-member-label-service.jcamnorman.workers.dev/t/acme/card.js`
+(or `https://<tenant-host>/card.js` for host routing).
 
 Then add an HTML card in any post or page:
 
@@ -491,15 +500,18 @@ Then add an HTML card in any post or page:
 - `data-title`, `data-text`, `data-button`, and `data-eyebrow` are optional.
 - `data-success` and `data-already` are optional status templates; `{label}` is
   replaced with the card's label.
-- `data-endpoint` is optional; by default the card posts to `/api/label` on the
-  same origin as `/card.js`. Use it if the script is served from a CDN or
-  another host.
+- `data-endpoint` is optional; by default the card posts to `api/label` relative
+  to `/card.js` (so `/t/acme/card.js` posts to `/t/acme/api/label`). Use it if
+  the script is served from a CDN or another host.
 - Multiple cards on one page are isolated: each gets its own form, unique input
   id, button state, and status region. The script uses `form` markup so Enter
   submits and labels are associated with inputs.
-- Preview the card locally at `http://localhost:3000/embed/preview`.
-- Set `ALLOWED_LABELS` in production if only specific lead-magnet labels should
-  be accepted from the public endpoint.
+- Preview the card locally at `http://localhost:3000/embed/preview`; the
+  deployed Worker serves it at
+  `https://ghost-member-label-service.jcamnorman.workers.dev/embed/preview`
+  (or `/t/<path>/embed/preview` for a tenant).
+- Set `ALLOWED_LABELS` (or per-tenant `allowedLabels`) in production if only
+  specific lead-magnet labels should be accepted from the public endpoint.
 
 ## Notes
 
