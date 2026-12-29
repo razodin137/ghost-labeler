@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ghost label card preview</title>
+  <link rel="stylesheet" href="/embed-preview.css">
+</head>
+<body>
+  <h1>Ghost label card preview</h1>
+  <p class="preview-intro">These cards are rendered by <code>/card.js</code>, the script you add to Ghost Code Injection. Drop the script tag in Site Footer and use one <code>data-ghost-label-card</code> element per HTML card.</p>
+
+  <div
+    data-ghost-label-card
+    data-label="Spring Lightning Talks"
+    data-title="Join us for Spring Lightning Talks"
+    data-text="Enter your email and we'll add you to the guest list."
+  ></div>
+
+  <div
+    data-ghost-label-card
+    data-label="Valentine's Day Meetup"
+    data-eyebrow="Event signup"
+    data-title="Get on the guest list"
+    data-text="Each card keeps its own label, form, and status message."
+    data-button="Save my spot"
+  ></div>
+
+  <p class="preview-note">Submitting here creates or labels a member in the configured Ghost site under the card's label.</p>
+  <script src="/card.js" defer></script>
+</body>
+</html>

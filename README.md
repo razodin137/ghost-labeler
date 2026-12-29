@@ -1,0 +1,127 @@
+# Ghost member label service
+
+Ghost's signup forms add labels only to new members: when the email already
+belongs to a member, Ghost sends a sign-in link and ignores the `labels` field.
+This service adds the label either way, through Ghost's Admin API. Adding a
+label this way still fires Ghost's **Label added** automation trigger, so lead
+magnets work for existing members too.
+
+The service uses no npm dependencies (Node 22+).
+
+## Setup
+
+1. In Ghost Admin, go to **Settings → Integrations → Add custom integration**,
+   name it `Ghost Events Labels`, and copy its **Admin API key** (`id:secret`).
+2. Create `label-service/.env` from `.env.example` and set
+   `GHOST_ADMIN_API_KEY`. `GHOST_URL` defaults to `http://localhost:2368`,
+   `PORT` to `3000`.
+3. Start it: `cd label-service && npm start`.
+
+4. Point the theme at it. The theme reads
+   `window.GHOST_EVENTS_LABEL_ENDPOINT` / the signup card's
+   `data-label-endpoint` attribute first, then falls back to
+   `http://localhost:3000/api/label`. The `dope` theme exposes this as the
+   custom theme setting `event_signup_endpoint`.
+
+Environment variables:
+
+| Name                  | Default                 | Purpose                                                       |
+| --------------------- | ----------------------- | ------------------------------------------------------------- |
+| `GHOST_URL`           | `http://localhost:2368` | Ghost site URL                                                |
+| `GHOST_ADMIN_API_KEY` | required                | Custom integration Admin API key, `id:secret`                 |
+| `PORT`                | `3000`                  | Listen port                                                   |
+| `HOST`                | `127.0.0.1`             | Listen host; use `0.0.0.0` in a container                     |
+| `CORS_ORIGIN`         | Ghost URL origin        | Comma-separated browser origins allowed to call the API       |
+| `ALLOWED_LABELS`      | unset (any label)       | Optional comma-separated list or JSON array of allowed labels |
+
+## API
+
+`POST /api/label` with `application/json`:
+
+```json
+{ "email": "reader@example.com", "label": "Valentine's Day Meetup" }
+```
+
+`label` may also be an array `labels: [ "Label A", "Label B" ]`.
+`application/x-www-form-urlencoded` is accepted too. `GET /health` returns
+`{ "ok": true }`.
+
+Responses:
+
+- `200` `{ "ok": true, "status": "created" | "labeled" | "already-labeled", "member": { "id", "email", "labels" } }`
+  - `created`: the email was not a member; a new member was created with the label.
+  - `labeled`: the member existed and was missing at least one label; the
+    labels were added while keeping every existing label.
+  - `already-labeled`: the member already had all requested labels.
+- `400` invalid email, label, body, or a label not in `ALLOWED_LABELS`.
+- `403` request `Origin` is not in `CORS_ORIGIN` (same-origin requests to the
+  service itself are allowed).
+- `502` Ghost rejected the request or is unreachable.
+- `404` unknown route.
+
+New labels are created in Ghost automatically. A member's existing labels are
+always sent back on update because Ghost replaces the whole label set on a
+member edit.
+
+### Existing member lookup
+
+Ghost's email filter is case-sensitive. The service tries an exact match first
+and falls back to Ghost's case-insensitive `search`, keeping only an exact
+ascii-case-insensitive email match, so a member stored as `Reader@Example.com`
+is still found when the form submits `reader@example.com`.
+
+## Theme card
+
+The Ghost Events theme's event signup card posts
+`{ email, label: "<event title>" }` to this service and shows the result in the
+card. The label is the event title, matching the label Ghost would have created
+for a new signup.
+
+## Embeddable card (any Ghost theme)
+
+For Ghost Pro sites or themes you do not want to edit, the service hosts
+`/card.js`, a self-contained script that renders and wires up accessible signup
+cards from plain HTML. No theme changes are needed.
+
+Add the script once in **Ghost Admin → Settings → Code Injection → Site Footer**:
+
+```html
+<script src="https://labels.example.com/card.js" defer></script>
+```
+
+Then add an HTML card in any post or page:
+
+```html
+<div
+  data-ghost-label-card
+  data-label="Spring Lightning Talks"
+  data-title="Save your spot"
+  data-text="Enter your email and we'll add you to the guest list."
+  data-button="Sign up"
+  data-eyebrow="Sign up"
+></div>
+```
+
+- `data-label` is required and must match the Ghost label name (case does not
+  matter) so the right **Label added** automation fires.
+- `data-title`, `data-text`, `data-button`, and `data-eyebrow` are optional.
+- `data-success` and `data-already` are optional status templates; `{label}` is
+  replaced with the card's label.
+- `data-endpoint` is optional; by default the card posts to `/api/label` on the
+  same origin as `/card.js`. Use it if the script is served from a CDN or
+  another host.
+- Multiple cards on one page are isolated: each gets its own form, unique input
+  id, button state, and status region. The script uses `form` markup so Enter
+  submits and labels are associated with inputs.
+- Preview the card locally at `http://localhost:3000/embed/preview`.
+- Set `ALLOWED_LABELS` in production if only specific lead-magnet labels should
+  be accepted from the public endpoint.
+
+## Notes
+
+- Labeling an existing member happens immediately on submit. Unlike Ghost's
+  magic-link signup for new members, there is no email verification step before
+  the label (and any label-triggered automation) runs. Keep the endpoint on the
+  Ghost site's origin allowlist and rate-limit at your proxy if it is public.
+- No email is sent by this service. The Ghost automation attached to the label
+  is what sends the lead magnet or confirmation.
