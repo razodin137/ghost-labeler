@@ -9,7 +9,8 @@ magnets work for existing members too.
 The service uses no npm dependencies. It runs on Node 22+ and also on
 Cloudflare Workers without code changes: the Worker is a thin "hat"
 (`worker/index.js` + `wrangler.toml`) on the same `src/` core, while Node
-keeps `npm start` (see **Cloudflare Workers** below).
+keeps `npm start`. So, if you want to put it on a vanilla Node server or on
+Cloudflare, it's up to you. See **Cloudflare Workers** below.
 
 ## Setup
 
