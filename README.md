@@ -195,6 +195,36 @@ To test locally without Mailgun, sign up on the event page with a real email,
 then open `/rsvp/confirm?email=...&uuid=...&event=...` using that member's
 `uuid` from the Ghost Admin API.
 
+## Initial Setup Checklist
+
+1. **Deploy the Worker once.** In `wrangler.toml` `[vars]`, set
+   `GHOST_URL = "https://your-site.ghost.io"` and optionally
+   `CORS_ORIGIN = "https://your-site.ghost.io"` and `ALLOWED_LABELS = "..."`.
+   From `label-service/`, run
+   `npx wrangler secret put GHOST_ADMIN_API_KEY` (use the
+   `<key id>:<secret>` from a Ghost custom integration), then
+   `npx wrangler deploy`.
+2. **Get the Worker URL.** `npx wrangler deploy` prints it, for example
+   `https://ghost-member-label-service.<your-subdomain>.workers.dev`. To find
+   it later: Cloudflare dashboard → **Workers & Pages** →
+   `ghost-member-label-service` → **Settings → Domains & Routes**. Use this
+   `https://...` URL in Ghost, not `http://localhost:8787`.
+3. **Point event signup at the Worker.**
+   - **Ghost Events theme (`dope`):** Ghost Admin → **Themes → Customize →
+     Event signup endpoint** → `https://<worker-url>/api/label`. No Code
+     Injection is needed; the theme already renders the event signup card.
+   - **Other themes / embeddable card:** Ghost Admin → **Settings → Code
+     Injection → Site Footer**, add this script once:
+     `<script src="https://<worker-url>/card.js" defer></script>`. Then add an
+     HTML card per event with `data-ghost-label-card` and
+     `data-label="Event Name"`. The script posts to `/api/label` on the Worker
+     origin by default.
+4. **Check CORS.** `CORS_ORIGIN` must include the Ghost site origin (for
+   example `https://your-site.ghost.io`, plus any custom domain used by the
+   site). Same-origin requests to the Worker are allowed automatically.
+5. **Add the confirmation automation per event label** (see **New Event
+   Checklist** below).
+
 ## New Event Checklist
 
 1. **Create the Ghost event post** as usual:
