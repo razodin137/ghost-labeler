@@ -1,6 +1,6 @@
 import { createApp } from "../src/app.js"
 import { loadConfig } from "../src/config.js"
-import { createGhostClient } from "../src/ghost.js"
+import { GhostError, createGhostClient } from "../src/ghost.js"
 import cardScript from "../public/card.js?raw"
 import previewPage from "../public/embed-preview.html"
 import previewCss from "../public/embed-preview.css?raw"
@@ -10,12 +10,39 @@ const assets = { cardScript, previewPage, previewCss }
 let cachedEnv = null
 let cachedApp = null
 
+function misconfiguredGhost(message) {
+  const fail = async () => {
+    throw new GhostError(message, { code: "MISCONFIGURED" })
+  }
+
+  return {
+    findMemberByEmail: fail,
+    findMemberByUuid: fail,
+    createMember: fail,
+    updateMemberLabels: fail
+  }
+}
+
 function appFor(env) {
   if (cachedApp && cachedEnv === env) {
     return cachedApp
   }
 
-  const config = loadConfig(env)
+  let config
+
+  try {
+    config = loadConfig(env)
+  } catch (err) {
+    console.error("[label-service] worker is not configured", err)
+
+    return createApp({
+      ghost: misconfiguredGhost("Label service is not configured yet."),
+      corsOrigins: [],
+      allowedLabels: [],
+      assets
+    })
+  }
+
   const ghost = createGhostClient({
     url: config.ghostUrl,
     keyId: config.keyId,
