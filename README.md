@@ -111,6 +111,32 @@ The Ghost Events theme's event signup card posts
 card. The label is the event title, matching the label Ghost would have created
 for a new signup.
 
+### Event posts
+
+The theme shows the card and event date banner on posts tagged `Events` that
+also carry an internal `#event-date-YYYY-MM-DD-HHMM` tag (for example
+`#event-date-2027-04-15-1830`). Each event therefore gets its own label from
+its title; labels can also be pre-created via
+`POST /ghost/api/admin/labels/`.
+
+When creating or updating an event post through the Ghost Admin API with HTML
+content, pass `?source=html` (and `updated_at` when updating):
+
+```
+POST /ghost/api/admin/posts/?source=html
+Authorization: Ghost <admin token>
+
+{ "posts": [ {
+    "title": "Spring Lightning Talks",
+    "html": "<p>...</p>",
+    "status": "published",
+    "tags": [ { "name": "Events" }, { "name": "#event-date-2027-04-15-1830" } ]
+} ] }
+```
+
+Without `?source=html`, Ghost ignores the `html` field and stores a blank
+lexical document, so the rendered post body is empty.
+
 ## Embeddable card (any Ghost theme)
 
 For Ghost Pro sites or themes you do not want to edit, the service hosts
