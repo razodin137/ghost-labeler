@@ -195,6 +195,36 @@ To test locally without Mailgun, sign up on the event page with a real email,
 then open `/rsvp/confirm?email=...&uuid=...&event=...` using that member's
 `uuid` from the Ghost Admin API.
 
+## New Event Checklist
+
+1. **Create the Ghost event post** as usual:
+   - Tag: `Events`
+   - Internal tag: `#event-date-YYYY-MM-DD-HHMM`, e.g. `#event-date-2027-06-17-1830`
+   - Title: e.g. `Spring Lightning Talks` — the theme card automatically uses the
+     post title as the label and posts
+     `{ email, label: "Spring Lightning Talks" }` to the already-configured
+     Worker endpoint.
+2. **Add the confirmation automation** in Ghost Admin → Automations:
+   - Duplicate an existing `Confirm RSVP — …` automation.
+   - Change the trigger to the new event label.
+   - Update the subject/name.
+   - In the email link, only change the `event` query parameter:
+     `https://<worker>.workers.dev/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=Spring%20Lightning%20Talks`
+   - The Worker URL stays the same; `Spring%20Lightning%20Talks` becomes the new
+     event name.
+3. **Nothing else** unless you set `ALLOWED_LABELS`: if that allowlist is
+   enabled, add the new event name there (the derived
+   `<event>-rsvp-confirmed` label is automatically allowed). If
+   `ALLOWED_LABELS` is unset, no config change at all.
+
+So:
+
+- **Theme card / embed card**: just change `data-label` (or the post title) per
+  event.
+- **Confirmation email**: one Ghost automation per event label, but the link
+  host is constant — only the `event=` value changes.
+- **Cloudflare**: deploy once; no per-event deploy or URL copying.
+
 ## Embeddable card (any Ghost theme)
 
 For Ghost Pro sites or themes you do not want to edit, the service hosts
