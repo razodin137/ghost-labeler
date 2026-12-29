@@ -116,9 +116,12 @@ Use one Worker deployment per client (see **Multiple Ghost Sites / Clients**).
    - `CORS_ORIGIN = "https://<client-site>.ghost.io,https://<custom-domain>"`
      (include every browser origin the client's site uses)
    - optional `ALLOWED_LABELS = "Event One,Event Two"`
-3. Store the Admin API key as a secret:
-   `npx wrangler secret put GHOST_ADMIN_API_KEY` (never put it in
-   `wrangler.toml` or commit it).
+3. Store the Admin API key as a **runtime secret**:
+   `npx wrangler secret put GHOST_ADMIN_API_KEY` or Cloudflare dashboard →
+   **Workers & Pages → `<worker-name>` → Settings → Runtime variables and
+   secrets → Add → Secret**, name `GHOST_ADMIN_API_KEY`, value
+   `<key id>:<secret>`. Never put it in `wrangler.toml` or commit it, and do
+   not use **Builds → Variables and secrets** — that section is build-time only.
 4. Deploy with `npx wrangler deploy` and note the printed Worker URL
    (`https://<worker>.<account>.workers.dev` or the custom domain).
 5. Verify `https://<worker>/health` returns `{"ok":true}` and
@@ -280,7 +283,12 @@ then open `/rsvp/confirm?email=...&uuid=...&event=...` using that member's
    From `label-service/`, run
    `npx wrangler secret put GHOST_ADMIN_API_KEY` (use the
    `<key id>:<secret>` from a Ghost custom integration), then
-   `npx wrangler deploy`.
+   `npx wrangler deploy`. Alternatively use the Cloudflare dashboard:
+   **Workers & Pages → `ghost-member-label-service` → Settings → Runtime
+   variables and secrets** — `GHOST_URL`/`CORS_ORIGIN`/`ALLOWED_LABELS` are
+   **Variables**, and `GHOST_ADMIN_API_KEY` is a **Secret**. Keep
+   `wrangler.toml` in sync for future deploys. Ignore **Builds → Variables and
+   secrets**; that is build-time configuration, not Worker runtime config.
 2. **Get the Worker URL.** `npx wrangler deploy` prints it, for example
    `https://ghost-member-label-service.<your-subdomain>.workers.dev`. To find
    it later: Cloudflare dashboard → **Workers & Pages** →
