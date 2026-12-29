@@ -7,7 +7,9 @@ label this way still fires Ghost's **Label added** automation trigger, so lead
 magnets work for existing members too.
 
 The service uses no npm dependencies. It runs on Node 22+ and also on
-Cloudflare Workers without code changes (see **Cloudflare Workers** below).
+Cloudflare Workers without code changes: the Worker is a thin "hat"
+(`worker/index.js` + `wrangler.toml`) on the same `src/` core, while Node
+keeps `npm start` (see **Cloudflare Workers** below).
 
 ## Setup
 
@@ -37,9 +39,10 @@ Environment variables:
 
 ## Cloudflare Workers
 
-The same `src/` code serves both runtimes. Node uses `src/index.js` +
-`src/server.js`; Workers uses the thin `worker/index.js` hat with
-`wrangler.toml` in this directory. `npm start` is unchanged.
+Workers support is a hat, not a port. The same `src/` code runs unchanged on
+both runtimes: Node keeps `src/index.js` + `src/server.js` and `npm start`,
+while the Worker adds only `worker/index.js` and `wrangler.toml`. There are no
+runtime branches in `src/` and no configuration switch between the two.
 
 Local development (Wrangler reads `.env` / `.dev.vars`):
 
