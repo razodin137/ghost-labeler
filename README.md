@@ -91,6 +91,60 @@ A single multi-tenant Worker is not built in. Supporting one would require:
 For a handful of clients, one Worker per client is simpler and safer; a shared
 multi-tenant Worker makes sense at larger scale.
 
+## Onboarding a New Client / Ghost Site Checklist
+
+Use one Worker deployment per client (see **Multiple Ghost Sites / Clients**).
+
+### Ask the client for
+
+1. **Ghost site URL(s).** Ask: "What is your Ghost site's public URL? Copy
+   it from the address bar while signed in to Ghost Admin, or find it in Ghost
+   Admin → Settings → Site. Include your `*.ghost.io` URL and any custom
+   domain you use." The URL must be public HTTPS, not `localhost`.
+2. **Admin API key.** Ask: "In Ghost Admin, open **Settings → Integrations →
+   Add custom integration**, name it `Ghost Events Labels`, click **Create**,
+   and copy the **Admin API key** (`<key id>:<secret>`). Send it through a
+   secure channel — treat it like a password." Do not ask for a staff login;
+   a custom integration key can be rotated or revoked at any time.
+
+### Configure the Worker
+
+1. Set a unique Worker name in `wrangler.toml` (for example
+   `ghost-labeler-acme`) so it does not collide with other clients.
+2. Set `[vars]`:
+   - `GHOST_URL = "https://<client-site>.ghost.io"`
+   - `CORS_ORIGIN = "https://<client-site>.ghost.io,https://<custom-domain>"`
+     (include every browser origin the client's site uses)
+   - optional `ALLOWED_LABELS = "Event One,Event Two"`
+3. Store the Admin API key as a secret:
+   `npx wrangler secret put GHOST_ADMIN_API_KEY` (never put it in
+   `wrangler.toml` or commit it).
+4. Deploy with `npx wrangler deploy` and note the printed Worker URL
+   (`https://<worker>.<account>.workers.dev` or the custom domain).
+5. Verify `https://<worker>/health` returns `{"ok":true}` and
+   `https://<worker>/card.js` returns `200`.
+
+### Point the client's Ghost site at the Worker
+
+1. **Ghost Events theme (`dope`):** Ghost Admin → Themes → Customize →
+   **Event signup endpoint** → `https://<worker>/api/label`. No Code Injection
+   is needed.
+2. **Other themes / embeddable card:** Ghost Admin → Settings → Code
+   Injection → Site Footer, add
+   `<script src="https://<worker>/card.js" defer></script>`, then add an HTML
+   card per event with `data-ghost-label-card` and `data-label="Event Name"`.
+3. **Confirmation automations:** in Ghost Admin → Automations, create one
+   **Label added** automation per event label. The email link uses
+   `https://<worker>/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=<encoded event%20name>`.
+   Ghost Pro includes Mailgun for these emails; self-hosted Ghost needs
+   outbound email configured.
+4. If `ALLOWED_LABELS` is set, include each event label; its derived
+   `<event>-rsvp-confirmed` label is allowed automatically.
+5. **Test:** sign up on an event page with a real email, click the confirmation
+   link from the real automation email (or local helper), and verify the member
+   has both the event label and `<event>-rsvp-confirmed` after refreshing Ghost
+   Admin.
+
 ## API
 
 `POST /api/label` with `application/json`:
