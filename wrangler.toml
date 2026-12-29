@@ -1,0 +1,16 @@
+name = "ghost-member-label-service"
+main = "worker/index.js"
+compatibility_date = "2026-12-01"
+
+# Set production secrets with:
+#   npx wrangler secret put GHOST_ADMIN_API_KEY
+# Optional vars: CORS_ORIGIN, ALLOWED_LABELS.
+# Local dev reads .env / .dev.vars automatically.
+
+[vars]
+GHOST_URL = "http://localhost:2368"
+
+[[rules]]
+type = "Text"
+globs = ["**/public/card.js?raw", "**/public/embed-preview.css?raw"]
+fallthrough = true

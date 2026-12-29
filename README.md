@@ -6,7 +6,8 @@ This service adds the label either way, through Ghost's Admin API. Adding a
 label this way still fires Ghost's **Label added** automation trigger, so lead
 magnets work for existing members too.
 
-The service uses no npm dependencies (Node 22+).
+The service uses no npm dependencies. It runs on Node 22+ and also on
+Cloudflare Workers without code changes (see **Cloudflare Workers** below).
 
 ## Setup
 
@@ -33,6 +34,35 @@ Environment variables:
 | `HOST`                | `127.0.0.1`             | Listen host; use `0.0.0.0` in a container                     |
 | `CORS_ORIGIN`         | Ghost URL origin        | Comma-separated browser origins allowed to call the API       |
 | `ALLOWED_LABELS`      | unset (any label)       | Optional comma-separated list or JSON array of allowed labels |
+
+## Cloudflare Workers
+
+The same `src/` code serves both runtimes. Node uses `src/index.js` +
+`src/server.js`; Workers uses the thin `worker/index.js` hat with
+`wrangler.toml` in this directory. `npm start` is unchanged.
+
+Local development (Wrangler reads `.env` / `.dev.vars`):
+
+```sh
+npx wrangler dev
+```
+
+Deploy:
+
+```sh
+npx wrangler secret put GHOST_ADMIN_API_KEY
+npx wrangler deploy
+```
+
+Set `GHOST_URL` in `wrangler.toml` `[vars]` (defaults to
+`http://localhost:2368` for local dev; use the public Ghost URL in production)
+along with optional `CORS_ORIGIN` and `ALLOWED_LABELS`. `PORT` and `HOST` are
+Node-only and ignored on Workers.
+
+The Worker exposes the same routes (`/api/label`, `/health`, `/card.js`,
+`/embed/preview`, `/embed-preview.css`) and static assets, bundled from
+`public/` at build time. Point the theme or card `data-endpoint` at the Worker
+URL or a custom domain.
 
 ## API
 

@@ -1,11 +1,13 @@
-import crypto from "node:crypto"
-
 const TOKEN_TIMEOUT_MS = 10000
 const TOKEN_LIFETIME_SECONDS = 300
 const TRAILING_SLASHES = /\/+$/
 const BACKSLASHES = /\\/g
 const SINGLE_QUOTES = /'/g
 const UPPERCASE_ASCII = /[A-Z]/g
+const BASE64_PLUS = /\+/g
+const BASE64_SLASH = /\//g
+const BASE64_PADDING = /=+$/
+const encoder = new TextEncoder()
 
 export class GhostError extends Error {
   constructor(message, { upstreamStatus = null, code = null } = {}) {
@@ -16,19 +18,48 @@ export class GhostError extends Error {
   }
 }
 
-function encodeJson(value) {
-  return Buffer.from(JSON.stringify(value)).toString("base64url")
+function base64Url(bytes) {
+  let binary = ""
+
+  for (const byte of bytes) {
+    binary += String.fromCharCode(byte)
+  }
+
+  return btoa(binary)
+    .replace(BASE64_PLUS, "-")
+    .replace(BASE64_SLASH, "_")
+    .replace(BASE64_PADDING, "")
 }
 
-export function createAdminToken(keyId, secret, now = Math.floor(Date.now() / 1000)) {
+function encodeJson(value) {
+  return base64Url(encoder.encode(JSON.stringify(value)))
+}
+
+function decodeHex(hex) {
+  const bytes = new Uint8Array(hex.length / 2)
+
+  for (let index = 0; index < bytes.length; index += 1) {
+    bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16)
+  }
+
+  return bytes
+}
+
+export async function createAdminToken(keyId, secret, now = Math.floor(Date.now() / 1000)) {
   const header = encodeJson({ alg: "HS256", typ: "JWT", kid: keyId })
   const payload = encodeJson({ iat: now, exp: now + TOKEN_LIFETIME_SECONDS, aud: "/admin/" })
-  const signature = crypto
-    .createHmac("sha256", Buffer.from(secret, "hex"))
-    .update(`${header}.${payload}`)
-    .digest("base64url")
+  const key = await crypto.subtle.importKey(
+    "raw",
+    decodeHex(secret),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    [ "sign" ]
+  )
+  const signature = new Uint8Array(
+    await crypto.subtle.sign("HMAC", key, encoder.encode(`${header}.${payload}`))
+  )
 
-  return `${header}.${payload}.${signature}`
+  return `${header}.${payload}.${base64Url(signature)}`
 }
 
 function escapeFilterValue(value) {
@@ -49,7 +80,7 @@ export function createGhostClient({ url, keyId, secret, fetchImpl = fetch }) {
   async function request(path, { method = "GET", body, query } = {}) {
     const search = query ? `?${new URLSearchParams(query).toString()}` : ""
     const headers = {
-      Authorization: `Ghost ${createAdminToken(keyId, secret)}`,
+      Authorization: `Ghost ${await createAdminToken(keyId, secret)}`,
       Accept: "application/json"
     }
 
