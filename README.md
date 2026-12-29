@@ -70,9 +70,27 @@ Worker URL or a custom domain.
 
 ## Multiple Ghost Sites / Clients
 
-A single Worker can serve multiple Ghost sites. In Cloudflare dashboard →
-**Workers & Pages → `ghost-member-label-service` → Settings → Runtime variables
-and secrets**:
+- One Worker, one deploy serves all tenants.
+- Configure `TENANTS` (**Variable**, JSON object) and `TENANT_ADMIN_KEYS`
+  (**Secret**, JSON object mapping tenant id → `<key id>:<secret>`).
+- Each tenant has its own `ghostUrl`, `corsOrigins`, `allowedLabels`, optional
+  `hosts`, and optional `path` (defaults to tenant id).
+- Routing:
+  - Path: `/t/<path>/...` — e.g. `/t/acme/api/label`,
+    `/t/acme/rsvp/confirm`, `/t/acme/card.js`
+  - Host: `hosts: ["labels.acme.com"]` mapped to the Worker via Cloudflare
+    routes/domains → `/api/label`, `/card.js`, `/rsvp/confirm`
+- Unknown tenant paths and unmatched hosts return `404`.
+- Each tenant gets its own cached Ghost client, `corsOrigins`, and
+  `allowedLabels`.
+- `card.js` resolves its default endpoint relative to its script URL, so
+  `/t/acme/card.js` posts to `/t/acme/api/label` automatically.
+- Existing single-tenant env config (`GHOST_URL` + `GHOST_ADMIN_API_KEY`) still
+  works when `TENANTS` is unset, so the live Worker remains functional as-is
+  until you add tenants.
+
+In Cloudflare dashboard → **Workers & Pages → `ghost-member-label-service` →
+Settings → Runtime variables and secrets**:
 
 - **Add → Variable**
   - Name: `TENANTS`
@@ -111,36 +129,14 @@ Notes:
 - `TENANTS` can also live in `wrangler.toml` under `[vars]` as a JSON string
   for deploy sync; `TENANT_ADMIN_KEYS` should stay a secret, not in
   `wrangler.toml` or git.
-- Adding `TENANTS` switches the Worker from single-tenant fallback
-  (`GHOST_URL` / `GHOST_ADMIN_API_KEY`) to multi-tenant routing. Unknown
-  paths/hosts then return `404`, so add tenants for all clients.
-- Each `TENANTS` entry supports: `ghostUrl` (required), `corsOrigins` (defaults
-  to the `ghostUrl` origin), `allowedLabels` (per-tenant label allowlist),
-  `hosts` (optional custom hostnames mapped to the Worker), and `path`
-  (optional, defaults to the tenant id). For local development the Admin API key
-  may instead be an `adminKey` field inside the tenant entry.
-
-Routing is per request:
-
-- Path routing: `/t/<path>/...` (for example
-  `https://<worker>/t/acme/api/label`, `https://<worker>/t/acme/rsvp/confirm`,
-  `https://<worker>/t/acme/card.js`). `card.js` defaults to a relative
-  `api/label` URL, so a card loaded from `/t/acme/card.js` posts to
-  `/t/acme/api/label` automatically.
-- Host routing: add `hosts` and map those custom hostnames/domains to the same
-  Worker via Cloudflare routes/domains; requests use `/api/label`, `/card.js`,
-  and `/rsvp/confirm` directly on that host.
-- Unknown tenant paths and unmatched hosts return `404`. Each tenant has its own
-  Ghost client cache, `corsOrigins`, and `allowedLabels`.
-
-`allowedLabels`/`corsOrigins` restrict what a tenant's URL can do and reject
-browser calls from other origins, but CORS is not authentication: server-side
-callers can omit `Origin`. The Admin API keys stay server-side, and RSVP
-confirmation still requires the member's real `uuid` (double opt-in), so only
-confirmed members get event email. Add per-tenant rate limiting or Turnstile if
-public abuse becomes a concern. One push and one `wrangler deploy` updates every
-tenant. For isolation instead, one Worker per client remains supported via
-Wrangler environments (see **Onboarding a New Client / Ghost Site Checklist**).
+- `allowedLabels`/`corsOrigins` restrict what a tenant's URL can do and reject
+  browser calls from other origins, but CORS is not authentication: server-side
+  callers can omit `Origin`. The Admin API keys stay server-side, and RSVP
+  confirmation still requires the member's real `uuid` (double opt-in), so only
+  confirmed members get event email. Add per-tenant rate limiting or Turnstile
+  if public abuse becomes a concern.
+- For isolation instead, one Worker per client remains supported via Wrangler
+  environments (see **Onboarding a New Client / Ghost Site Checklist**).
 
 ## Onboarding a New Client / Ghost Site Checklist
 
