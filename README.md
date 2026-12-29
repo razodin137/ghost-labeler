@@ -143,41 +143,71 @@ per client; the client intake and Ghost-side steps are the same either way.
    secure channel — treat it like a password." Do not ask for a staff login;
    a custom integration key can be rotated or revoked at any time.
 
-### Configure the Worker
+### Configure the tenant (shared Worker)
 
-1. Set a unique Worker name in `wrangler.toml` (for example
-   `ghost-labeler-acme`) so it does not collide with other clients.
-2. Set `[vars]`:
-   - `GHOST_URL = "https://<client-site>.ghost.io"`
-   - `CORS_ORIGIN = "https://<client-site>.ghost.io,https://<custom-domain>"`
-     (include every browser origin the client's site uses)
-   - optional `ALLOWED_LABELS = "Event One,Event Two"`
-3. Store the Admin API key as a **runtime secret**:
-   `npx wrangler secret put GHOST_ADMIN_API_KEY` or Cloudflare dashboard →
-   **Workers & Pages → `<worker-name>` → Settings → Runtime variables and
-   secrets → Add → Secret**, name `GHOST_ADMIN_API_KEY`, value
-   `<key id>:<secret>`. Never put it in `wrangler.toml` or commit it, and do
-   not use **Builds → Variables and secrets** — that section is build-time only.
-4. Deploy with `npx wrangler deploy` and note the printed Worker URL
-   (`https://<worker>.<account>.workers.dev` or the custom domain).
-5. Verify `https://<worker>/health` returns `{"ok":true}` and
-   `https://<worker>/card.js` returns `200`.
+In Cloudflare dashboard → **Workers & Pages → `ghost-member-label-service` →
+Settings → Runtime variables and secrets** (or matching `wrangler.toml` vars
+plus a secret):
+
+1. Add the client to the `TENANTS` **Variable** (JSON object):
+
+   ```json
+   "acme": {
+     "ghostUrl": "https://acme.ghost.io",
+     "corsOrigins": ["https://acme.ghost.io", "https://acme.com"],
+     "allowedLabels": ["Spring Lightning Talks", "Autumn Community Meetup"],
+     "hosts": ["labels.acme.com"],
+     "path": "acme"
+   }
+   ```
+
+   `path` defaults to the tenant id and controls `/t/<path>/...` routing.
+   `hosts` is optional and maps custom hostnames/domains to the same Worker.
+   `corsOrigins` must include every browser origin the client's site uses;
+   `allowedLabels` is that tenant's allowed event-label list.
+
+2. Add the client's Admin API key to the `TENANT_ADMIN_KEYS` **Secret**
+   (JSON object), keyed by the same tenant id:
+   `{"acme":"<key id>:<secret>"}`. Keep it in **Runtime variables and secrets**,
+   not `wrangler.toml`, not git, and not **Builds → Variables and secrets**.
+   For local development, `adminKey` can be placed in the tenant's `TENANTS`
+   entry instead.
+
+3. Save variables/secrets (they apply without a code change; use
+   `npx wrangler deploy` if you edited `wrangler.toml`).
+
+4. Confirm the tenant routes:
+   - Path mode: `https://<worker>/t/<path>/health` → `{"ok":true}` and
+     `https://<worker>/t/<path>/card.js` → `200`
+   - Host mode: `https://<tenant-host>/health` → `{"ok":true}` and
+     `https://<tenant-host>/card.js` → `200`
+   - Unknown tenant paths/hosts return `404`.
+
+For a dedicated Worker per client instead, see **Adding another client Worker**
+below.
 
 ### Point the client's Ghost site at the Worker
 
+Use the tenant base URL — `https://<worker>/t/<path>` for path routing or
+`https://<tenant-host>` for host routing (dedicated Worker:
+`https://<worker>`):
+
 1. **Ghost Events theme (`dope`):** Ghost Admin → Themes → Customize →
-   **Event signup endpoint** → `https://<worker>/api/label`. No Code Injection
-   is needed.
+   **Event signup endpoint** → `https://<tenant-base>/api/label`. No Code
+   Injection is needed.
 2. **Other themes / embeddable card:** Ghost Admin → Settings → Code
    Injection → Site Footer, add
-   `<script src="https://<worker>/card.js" defer></script>`, then add an HTML
-   card per event with `data-ghost-label-card` and `data-label="Event Name"`.
+   `<script src="https://<tenant-base>/card.js" defer></script>`, then add an
+   HTML card per event with `data-ghost-label-card` and
+   `data-label="Event Name"`. The script posts to `api/label` relative to its
+   script URL, so path-tenant cards post to `/t/<path>/api/label`.
 3. **Confirmation automations:** in Ghost Admin → Automations, create one
    **Label added** automation per event label. The email link uses
-   `https://<worker>/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=<encoded event%20name>`.
+   `https://<tenant-base>/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=<encoded event%20name>`.
    Ghost Pro includes Mailgun for these emails; self-hosted Ghost needs
    outbound email configured.
-4. If `ALLOWED_LABELS` is set, include each event label; its derived
+4. If the tenant has `allowedLabels` (or a dedicated Worker has
+   `ALLOWED_LABELS`), include each event label; its derived
    `<event>-rsvp-confirmed` label is allowed automatically.
 5. **Test:** sign up on an event page with a real email, click the confirmation
    link from the real automation email (or local helper), and verify the member
@@ -385,27 +415,37 @@ then open `/rsvp/confirm?email=...&uuid=...&event=...` using that member's
    - Title: e.g. `Spring Lightning Talks` — the theme card automatically uses the
      post title as the label and posts
      `{ email, label: "Spring Lightning Talks" }` to the already-configured
-     Worker endpoint.
-2. **Add the confirmation automation** in Ghost Admin → Automations:
+     tenant endpoint.
+2. **Add the event label to the tenant allowlist if one is configured:**
+   - Shared Worker: add the exact event title to that client's
+     `TENANTS.<tenant>.allowedLabels` list (Cloudflare → Runtime variables and
+     secrets).
+   - Dedicated Worker: add it to `ALLOWED_LABELS` (or leave `ALLOWED_LABELS`
+     unset to allow all labels).
+   - Its derived `<event>-rsvp-confirmed` label is allowed automatically. If
+     no allowlist is configured, skip this step.
+3. **Add the confirmation automation** in Ghost Admin → Automations:
    - Duplicate an existing `Confirm RSVP — …` automation.
    - Change the trigger to the new event label.
    - Update the subject/name.
-   - In the email link, only change the `event` query parameter:
-     `https://<worker>.workers.dev/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=Spring%20Lightning%20Talks`
-   - The Worker URL stays the same; `Spring%20Lightning%20Talks` becomes the new
-     event name.
-3. **Nothing else** unless you set `ALLOWED_LABELS`: if that allowlist is
-   enabled, add the new event name there (the derived
-   `<event>-rsvp-confirmed` label is automatically allowed). If
-   `ALLOWED_LABELS` is unset, no config change at all.
+   - In the email link, use the client's tenant base URL and only change the
+     `event` query parameter:
+     `https://<worker>/t/<path>/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=Spring%20Lightning%20Talks`
+     (host routing: `https://<tenant-host>/rsvp/confirm?...`; dedicated Worker:
+     `https://<worker>/rsvp/confirm?...`).
+   - The tenant base URL stays the same; `Spring%20Lightning%20Talks` becomes
+     the new event name.
+4. **Nothing else** — no Cloudflare deploy or URL copying per event.
 
 So:
 
 - **Theme card / embed card**: just change `data-label` (or the post title) per
-  event.
-- **Confirmation email**: one Ghost automation per event label, but the link
-  host is constant — only the `event=` value changes.
-- **Cloudflare**: deploy once; no per-event deploy or URL copying.
+  event; the tenant endpoint is already configured.
+- **Confirmation email**: one Ghost automation per event label, but the tenant
+  base URL is constant — only the `event=` value changes.
+- **Cloudflare**: deploy once; no per-event deploy or URL copying. With a
+  shared Worker, update that tenant's `allowedLabels` only if you use an
+  allowlist.
 
 ## Embeddable card (any Ghost theme)
 
