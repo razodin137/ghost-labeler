@@ -70,19 +70,13 @@ Worker URL or a custom domain.
 
 ## Multiple Ghost Sites / Clients
 
-A single Worker can serve multiple Ghost sites. Configure tenants with:
+A single Worker can serve multiple Ghost sites. In Cloudflare dashboard →
+**Workers & Pages → `ghost-member-label-service` → Settings → Runtime variables
+and secrets**:
 
-- `TENANTS` (**Variable**, JSON object keyed by tenant id): each entry has
-  `ghostUrl`, optional `corsOrigins` (defaults to the `ghostUrl` origin),
-  optional `allowedLabels` (per-tenant label allowlist), optional `hosts`
-  (custom hostnames mapped to the Worker), and optional `path` (defaults to the
-  tenant id).
-- `TENANT_ADMIN_KEYS` (**Secret**, JSON object keyed by tenant id): maps each
-  tenant id to that client's Ghost Admin API key (`<key id>:<secret>`). For
-  local development the key may instead be an `adminKey` field inside the
-  matching `TENANTS` entry.
-
-Example `TENANTS` variable:
+- **Add → Variable**
+  - Name: `TENANTS`
+  - Value:
 
 ```json
 {
@@ -101,6 +95,30 @@ Example `TENANTS` variable:
   }
 }
 ```
+
+- **Add → Secret**
+  - Name: `TENANT_ADMIN_KEYS`
+  - Value:
+
+```json
+{ "acme": "key-id:secret", "beta": "key-id:secret" }
+```
+
+Notes:
+
+- `TENANTS` and `TENANT_ADMIN_KEYS` are **runtime** variables/secrets, not
+  **Builds → Variables and secrets**.
+- `TENANTS` can also live in `wrangler.toml` under `[vars]` as a JSON string
+  for deploy sync; `TENANT_ADMIN_KEYS` should stay a secret, not in
+  `wrangler.toml` or git.
+- Adding `TENANTS` switches the Worker from single-tenant fallback
+  (`GHOST_URL` / `GHOST_ADMIN_API_KEY`) to multi-tenant routing. Unknown
+  paths/hosts then return `404`, so add tenants for all clients.
+- Each `TENANTS` entry supports: `ghostUrl` (required), `corsOrigins` (defaults
+  to the `ghostUrl` origin), `allowedLabels` (per-tenant label allowlist),
+  `hosts` (optional custom hostnames mapped to the Worker), and `path`
+  (optional, defaults to the tenant id). For local development the Admin API key
+  may instead be an `adminKey` field inside the tenant entry.
 
 Routing is per request:
 
