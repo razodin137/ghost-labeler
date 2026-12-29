@@ -318,6 +318,45 @@ Ghost's email preview and test sends render with a synthetic member
 (`jamie@example.com`, zero `uuid`), so their links are rejected with a clear
 message and cannot confirm a real RSVP. Test the link with a real member.
 
+## Label Added Automation: Confirming Member Labels
+
+A Ghost label is a segment of your member list: if someone has an event label,
+you can email them about that event. Confirming a member's label is therefore
+important — it is essentially like subscribing them to a new newsletter.
+
+The public signup card will add a label to any email address typed into it,
+whether or not that person actually signed up for your newsletter. So an event
+label alone proves only that someone entered the address, not that the person
+wants email about that event. That is why we confirm with the user: "Did you
+intend to sign up for this?"
+
+The answer is a simple two-step labelling process:
+
+1. **Signup label (RSVP list):** the event CTA adds the event label (for
+   example `Spring Lightning Talks`, conceptually `rsvp-<event-name>`). This
+   puts the member on the RSVP list, but does not yet mean they have confirmed
+   they want event email.
+2. **Confirm by email (Label Added automation):** in Ghost Admin →
+   Automations, a **Label added** trigger watches that event label. When the
+   label is added, Ghost emails the member a "Confirm your RSVP" message with a
+   link to the Worker:
+   `https://<worker>/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=Spring%20Lightning%20Talks`.
+   Ghost fills in that member's own email and member `uuid`.
+3. **Confirmed label:** clicking the link verifies the member `uuid` and email,
+   checks that the member already has the event label, and adds
+   `<event>-rsvp-confirmed` (for example
+   `Spring Lightning Talks-rsvp-confirmed`, conceptually
+   `RSVP-confirmed-<event-name>`).
+
+Use the confirmed label for event announcements/newsletters; use the unconfirmed
+event label only as the RSVP list. This two-step flow is double opt-in: it
+proves the person with that address intended to sign up.
+
+One **Label added** automation is needed per event label. Ghost Pro includes
+Mailgun for these emails; self-hosted Ghost needs outbound email configured.
+Ghost's preview/test email uses a placeholder member and cannot confirm a real
+RSVP — only a real automation send contains the member's `uuid`.
+
 ## Theme card
 
 The Ghost Events theme's event signup card posts
