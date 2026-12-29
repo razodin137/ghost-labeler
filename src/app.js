@@ -279,7 +279,7 @@ export function createApp({
           {
             email: params.get("email"),
             uuid: params.get("uuid"),
-            event: params.get("event")
+            label: params.get("label")
           },
           { allowedLabels }
         )
@@ -289,10 +289,10 @@ export function createApp({
         }
 
         if (result.status === "already-confirmed") {
-          return htmlResponse(200, "RSVP already confirmed", `You're already confirmed for ${result.event}.`)
+          return htmlResponse(200, "RSVP already confirmed", `You're already confirmed with the ${result.label} label.`)
         }
 
-        return htmlResponse(200, "RSVP confirmed", `Thanks — your RSVP for ${result.event} is confirmed.`)
+        return htmlResponse(200, "RSVP confirmed", `Thanks — you're now confirmed with the ${result.label} label.`)
       } catch (err) {
         if (!(err instanceof InputError) && !(err instanceof GhostError)) {
           console.error("[label-service] unexpected error", err)

@@ -241,15 +241,17 @@ Use the tenant base URL — `https://<worker>/t/<path>` for path routing or
    error pages.
 4. **Confirmation automations:** in Ghost Admin → Automations, create one
    **Label added** automation per event label. The email link uses
-   `https://<tenant-base>/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=<encoded event%20name>`.
-   Ghost Pro includes Mailgun for these emails; self-hosted Ghost needs
-   outbound email configured.
+   `https://<tenant-base>/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&label=<confirmation-label>`.
+   The `label` value is the exact label added when the member confirms; use a
+   URL-safe slug-style label such as `rsvp-confirmed-spring-lightning-talks` so
+   there is nothing to URL-encode. Ghost Pro includes Mailgun for these emails;
+   self-hosted Ghost needs outbound email configured.
 5. If the tenant has `allowedLabels` (or a dedicated Worker has
-   `ALLOWED_LABELS`), include each event label; its derived
-   `<event>-rsvp-confirmed` label is allowed automatically.
+   `ALLOWED_LABELS`), include each event label and each confirmed label used in
+   `label=` links.
 6. **Test:** sign up on an event page with a real email, click the confirmation
    link from the real automation email (or local helper), and verify the member
-   has both the event label and `<event>-rsvp-confirmed` after refreshing Ghost
+   has the event label and the exact confirmed label after refreshing Ghost
    Admin.
 
 ### Adding another client Worker
@@ -321,19 +323,18 @@ is still found when the form submits `reader@example.com`.
 
 ### Confirming RSVP
 
-`GET /rsvp/confirm?email=<email>&uuid=<member uuid>&event=<event label>`
-confirms an RSVP. The member must exist, the `uuid` must match, and the member
-must already have the event label; the service then adds
-`<event label>-rsvp-confirmed` using the same member label update plumbing as
-`POST /api/label` (existing labels are preserved, then the confirmed label is
-added through the same Ghost member update path).
+`GET /rsvp/confirm?email=<email>&uuid=<member uuid>&label=<confirmation label>`
+confirms an RSVP. The member must exist and the `uuid` must match; if `email`
+is supplied it must match too. The service adds the exact `label` value using
+the same member label update plumbing as `POST /api/label` (existing labels are
+preserved, then the confirmation label is added through the same Ghost member
+update path). The service does not check which event label the member had; the
+member's `uuid` link is the proof of mailbox access.
 
 With `Accept: application/json`:
 
-- `200` `{ "ok": true, "status": "confirmed" | "already-confirmed", "event", "label", "member": { "id", "email", "labels" } }`
-- `400` invalid link, missing member or event label, or a label not in
-  `ALLOWED_LABELS` (the allowlist accepts either the event label or its
-  `-rsvp-confirmed` form).
+- `200` `{ "ok": true, "status": "confirmed" | "already-confirmed", "label", "member": { "id", "email", "labels" } }`
+- `400` invalid link, missing member, or a label not in `ALLOWED_LABELS`.
 
 Without JSON `Accept` it returns a small HTML confirmation page for the email
 link. HTML error pages include `SITE_OWNER_EMAIL` (or the tenant's
@@ -365,13 +366,15 @@ The answer is a simple two-step labelling process:
    Automations, a **Label added** trigger watches that event label. When the
    label is added, Ghost emails the member a "Confirm your RSVP" message with a
    link to the Worker:
-   `https://<worker>/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=Spring%20Lightning%20Talks`.
-   Ghost fills in that member's own email and member `uuid`.
-3. **Confirmed label:** clicking the link verifies the member `uuid` and email,
-   checks that the member already has the event label, and adds
-   `<event>-rsvp-confirmed` (for example
-   `Spring Lightning Talks-rsvp-confirmed`, conceptually
-   `RSVP-confirmed-<event-name>`).
+   `https://<worker>/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&label=rsvp-confirmed-spring-lightning-talks`.
+   Ghost fills in that member's own email and member `uuid`. The `label` value
+   is arbitrary: whatever you put after `label=` is the exact label applied on
+   confirmation.
+3. **Confirmed label:** clicking the link verifies the member `uuid` (and email
+   when supplied) and adds the exact `label` value — for example
+   `rsvp-confirmed-spring-lightning-talks`. Use URL-safe slug labels so the URL
+   needs no percent-encoding; the member can have separate confirmed labels for
+   multiple events.
 
 Use the confirmed label for event announcements/newsletters; use the unconfirmed
 event label only as the RSVP list. This two-step flow is double opt-in: it
@@ -419,8 +422,8 @@ lexical document, so the rendered post body is empty.
 
 Event labels mean "on the RSVP list". To send event email, create a Ghost
 **Label added** automation per event label that sends a confirmation link.
-Clicking the link adds `<event label>-rsvp-confirmed`, so event mail can target
-only confirmed members.
+Clicking the link adds the exact label in the `label=` query parameter, so event
+mail can target only confirmed members.
 
 Example in **Ghost Admin → Automations**:
 
@@ -430,7 +433,7 @@ Example in **Ghost Admin → Automations**:
 - **Email body:** a link to
 
 ```
-https://ghost-member-label-service.jcamnorman.workers.dev/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=Spring%20Lightning%20Talks
+https://ghost-member-label-service.jcamnorman.workers.dev/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&label=rsvp-confirmed-spring-lightning-talks
 ```
 
 For a tenant on the shared multi-tenant Worker, use that tenant's base URL
@@ -439,19 +442,21 @@ or `https://<tenant-host>/rsvp/confirm?...`).
 
 Ghost replaces `%%{email}%%` and `%%{uuid}%%` per member wherever they appear
 in the rendered email, including inside the link's query string. The browser
-sends the resulting URL as ordinary `email`, `uuid`, and `event` query
+sends the resulting URL as ordinary `email`, `uuid`, and `label` query
 parameters to `/rsvp/confirm`. Only a real automation send contains the
 member's real `uuid`; Ghost preview/test emails use a placeholder member and
 their links are rejected.
 
 One automation per event label is needed because the label trigger targets one
-label. The service verifies the member `uuid` and that the member already has
-the event label before adding `Spring Lightning Talks-rsvp-confirmed`. Without
-a confirmation automation, event labels can still be used as a plain RSVP
-list.
+label. Whatever string you put in `label=` is the exact label applied to the
+member after the `uuid` (and optional `email`) check — for example
+`rsvp-confirmed-spring-lightning-talks`. Use a label that already exists (or is
+allowed by `ALLOWED_LABELS`) and prefer lowercase hyphenated labels to avoid URL
+encoding. Without a confirmation automation, event labels can still be used as
+a plain RSVP list.
 
 To test locally without Mailgun, sign up on the event page with a real email,
-then open `/rsvp/confirm?email=...&uuid=...&event=...` using that member's
+then open `/rsvp/confirm?email=...&uuid=...&label=...` using that member's
 `uuid` from the Ghost Admin API.
 
 ## Initial Setup Checklist
@@ -512,19 +517,21 @@ then open `/rsvp/confirm?email=...&uuid=...&event=...` using that member's
      secrets).
    - Dedicated Worker: add it to `ALLOWED_LABELS` (or leave `ALLOWED_LABELS`
      unset to allow all labels).
-   - Its derived `<event>-rsvp-confirmed` label is allowed automatically. If
-     no allowlist is configured, skip this step.
+   - Also add the exact confirmed label used in the email link (for example
+     `rsvp-confirmed-spring-lightning-talks`), and create that label in Ghost
+     Admin if it does not exist yet. If no allowlist is configured, skip the
+     allowlist part.
 3. **Add the confirmation automation** in Ghost Admin → Automations:
    - Duplicate an existing `Confirm RSVP — …` automation.
    - Change the trigger to the new event label.
    - Update the subject/name.
-   - In the email link, use the client's tenant base URL and only change the
-     `event` query parameter:
-     `https://<worker>/t/<path>/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=Spring%20Lightning%20Talks`
+   - In the email link, use the client's tenant base URL and change the
+     `label` query parameter to the exact confirmed label:
+     `https://<worker>/t/<path>/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&label=rsvp-confirmed-spring-lightning-talks`
      (host routing: `https://<tenant-host>/rsvp/confirm?...`; dedicated Worker:
      `https://<worker>/rsvp/confirm?...`).
-   - The tenant base URL stays the same; `Spring%20Lightning%20Talks` becomes
-     the new event name.
+   - The tenant base URL stays the same; `rsvp-confirmed-spring-lightning-talks`
+     becomes the new event's confirmed label.
 4. **Nothing else** — no Cloudflare deploy or URL copying per event. Reuse the
    `/rsvp-confirmed/` and `/rsvp-error/` Ghost pages for confirmation cards;
    only each card's `data-label` changes per event.
@@ -606,8 +613,8 @@ Without those attributes, it shows inline status text as before.
 - `data-label` is required and must match the Ghost label name (case does not
   matter) so the right **Label added** automation fires. For cards on a
   confirmation post, use the confirmed label (for example
-  `rsvp-confirmed-spring-lightning-talks` or the
-  `<event label>-rsvp-confirmed` label produced by `/rsvp/confirm`).
+  `rsvp-confirmed-spring-lightning-talks`); `/rsvp/confirm` adds the exact
+  `label=` value passed in its link.
 - `data-title`, `data-text`, `data-button`, and `data-eyebrow` are optional.
 - `data-success` and `data-already` are optional status templates; `{label}` is
   replaced with the card's label. They are ignored when `data-success-url` is
