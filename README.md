@@ -109,7 +109,9 @@ is still found when the form submits `reader@example.com`.
 `GET /rsvp/confirm?email=<email>&uuid=<member uuid>&event=<event label>`
 confirms an RSVP. The member must exist, the `uuid` must match, and the member
 must already have the event label; the service then adds
-`<event label>-rsvp-confirmed` using the same member label update plumbing.
+`<event label>-rsvp-confirmed` using the same member label update plumbing as
+`POST /api/label` (existing labels are preserved, then the confirmed label is
+added through the same Ghost member update path).
 
 With `Accept: application/json`:
 
@@ -176,11 +178,22 @@ Example in **Ghost Admin → Automations**:
 https://labels.example.com/rsvp/confirm?email=%%{email}%%&uuid=%%{uuid}%%&event=Spring%20Lightning%20Talks
 ```
 
-Ghost replaces `%%{email}%%` and `%%{uuid}%%` for each member. One automation
-per event label is needed because the label trigger targets one label. The
-service verifies the member `uuid` and that the member already has the event
-label before adding `Spring Lightning Talks-rsvp-confirmed`. Without a
-confirmation automation, event labels can still be used as a plain RSVP list.
+Ghost replaces `%%{email}%%` and `%%{uuid}%%` per member wherever they appear
+in the rendered email, including inside the link's query string. The browser
+sends the resulting URL as ordinary `email`, `uuid`, and `event` query
+parameters to `/rsvp/confirm`. Only a real automation send contains the
+member's real `uuid`; Ghost preview/test emails use a placeholder member and
+their links are rejected.
+
+One automation per event label is needed because the label trigger targets one
+label. The service verifies the member `uuid` and that the member already has
+the event label before adding `Spring Lightning Talks-rsvp-confirmed`. Without
+a confirmation automation, event labels can still be used as a plain RSVP
+list.
+
+To test locally without Mailgun, sign up on the event page with a real email,
+then open `/rsvp/confirm?email=...&uuid=...&event=...` using that member's
+`uuid` from the Ghost Admin API.
 
 ## Embeddable card (any Ghost theme)
 
