@@ -6,6 +6,7 @@ const MAX_EMAIL_LENGTH = 254
 const CONFIRM_SUFFIX = "-rsvp-confirmed"
 const LINK_SPACES = / /g
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const GHOST_PREVIEW_UUID = "00000000-0000-4000-8000-000000000000"
 // Same shape the theme uses, tightened to characters Ghost accepts without quoting.
 const EMAIL_PATTERN =
   /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/
@@ -211,6 +212,12 @@ function normalizeLinkEmail(rawEmail) {
 
 export async function confirmRsvp(ghost, payload, { allowedLabels = [] } = {}) {
   const uuid = normalizeUuid(payload ? payload.uuid : undefined)
+
+  if (uuid === GHOST_PREVIEW_UUID) {
+    throw new InputError(
+      "This link came from a Ghost email preview or test email. It uses a placeholder member and cannot confirm a real RSVP."
+    )
+  }
   const { eventLabel, confirmLabel } = normalizeEventLabel(
     payload ? payload.event : undefined,
     allowedLabels

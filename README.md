@@ -121,6 +121,10 @@ With `Accept: application/json`:
 Without JSON `Accept` it returns a small HTML confirmation page for the email
 link.
 
+Ghost's email preview and test sends render with a synthetic member
+(`jamie@example.com`, zero `uuid`), so their links are rejected with a clear
+message and cannot confirm a real RSVP. Test the link with a real member.
+
 ## Theme card
 
 The Ghost Events theme's event signup card posts
