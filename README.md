@@ -148,6 +148,37 @@ Use one Worker deployment per client (see **Multiple Ghost Sites / Clients**).
    has both the event label and `<event>-rsvp-confirmed` after refreshing Ghost
    Admin.
 
+### Adding another client Worker
+
+Do not use a new deployment or Git branch for a new client: deployments and
+versions belong to one Worker, and branches are for code/build previews. Each
+client needs a new Worker **name**. The cleanest way from this repo is a
+Wrangler environment per client in `wrangler.toml`:
+
+```toml
+[env.acme]
+name = "ghost-labeler-acme"
+
+[env.acme.vars]
+GHOST_URL = "https://acme.ghost.io"
+CORS_ORIGIN = "https://acme.ghost.io,https://acme.com"
+ALLOWED_LABELS = "Spring Lightning Talks,Autumn Community Meetup"
+```
+
+`vars` are not inherited by environments, so repeat the client-specific vars in
+each `[env.<client>.vars]` block. Top-level keys such as `main`, `rules`, and
+`observability` are inherited. Then:
+
+- `npx wrangler secret put GHOST_ADMIN_API_KEY --env acme`
+- `npx wrangler deploy --env acme`
+
+That creates a separate Worker (`ghost-labeler-acme`), with its own
+`https://ghost-labeler-acme.<account>.workers.dev` URL and secrets. Cloudflare
+has no "duplicate Worker" button; a Worker is created on its first deploy under
+its `name`. If the repo is connected to Cloudflare Builds, each client Worker
+needs its own build/deploy configuration (for example a deploy command using
+`--env <client>`), or deploy it manually with the command above.
+
 ## API
 
 `POST /api/label` with `application/json`:
